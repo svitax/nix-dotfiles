@@ -14,7 +14,7 @@
         url = "https://github.com/d12frosted/homebrew-emacs-plus/raw/master/community/icons/savchenkovaleriy-big-sur-curvy-3d/icon.icns";
         hash = "sha256-1phSRxzHEbK8vj7MdyYjYOKphb3JH0Wes4Y5yIOL7+4=";
       };
-      myEmacs = pkgs.emacs-git.overrideAttrs (old: {
+      myEmacs = pkgs.emacs31.overrideAttrs (old: {
         patches = old.patches ++ [
           (pkgs.fetchpatch {
             url = "https://github.com/d12frosted/homebrew-emacs-plus/raw/master/patches/emacs-31/system-appearance.patch";
