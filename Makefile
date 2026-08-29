@@ -19,10 +19,10 @@ os-switch:
 darwin: darwin-build
 
 darwin-build:
-	darwin-rebuild build --flake .
+	nh darwin build --no-nom .#hermes
 
 darwin-switch:
-	darwin-rebuild switch --flake .
+	nh darwin switch --no-nom .#hermes
 
 update:
 	nix flake update
