@@ -8925,7 +8925,33 @@ instead of the current one."
 
 (use-package agent-shell
   :config
-  (require 'agent-shell-openai))
+  (require 'agent-shell-openai)
+  (require 'agent-shell-kiro)
+
+  ;; Kiro's v3 ACP server asks the client for its shell before creating a
+  ;; session. Agent-shell does not handle this Kiro extension yet, so answer it
+  ;; here instead of letting the generic handler reject the request.
+  (defun +agent-shell-handle-kiro-shell-type (original &rest args)
+    (let* ((state (plist-get args :state))
+           (request (plist-get args :acp-request)))
+      (if (equal (map-elt request 'method) "_kiro/terminal/shell_type")
+          (acp-send-response
+           :client (map-elt state :client)
+           :response `((:request-id . ,(map-elt request 'id))
+                       (:result . ((shellType . ,(or (getenv "SHELL")
+                                                    shell-file-name
+                                                    "/bin/sh"))))))
+        (apply original args))))
+
+  (unless (advice-member-p #'+agent-shell-handle-kiro-shell-type
+                           #'agent-shell--on-request)
+    (advice-add #'agent-shell--on-request :around
+                #'+agent-shell-handle-kiro-shell-type))
+
+  ;; Powers are available through Kiro's v3 engine. Keep authentication in the
+  ;; local CLI process when Kiro runs over ACP.
+  (setopt agent-shell-kiro-acp-command
+          '("kiro-cli" "acp" "--agent-engine" "v3" "--auth-method" "cli")))
 
 
 ;;;;;;;;;;;;;

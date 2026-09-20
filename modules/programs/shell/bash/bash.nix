@@ -65,6 +65,10 @@
         programs.bash.profileExtra = ''
           export BASH_SILENCE_DEPRECATION_WARNING=1
         '';
+
+        programs.bash.initExtra = ''
+          [[ "$TERM_PROGRAM" == "kiro" ]] && . "$(kiro --locate-shell-integration-path bash)"
+        '';
       };
 
       nixos = { };
