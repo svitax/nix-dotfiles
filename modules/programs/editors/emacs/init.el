@@ -4376,6 +4376,7 @@ Also see `+ediff-store-layout'."
   (add-hook 'ediff-before-setup-hook #'+ediff-store-layout)
   (add-hook 'ediff-quit-hook #'+ediff-restore-layout)
 
+  :config
   (setopt ediff-split-window-function 'split-window-horizontally
           ediff-window-setup-function 'ediff-setup-windows-plain
           ediff-keep-variants nil
