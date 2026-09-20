@@ -774,9 +774,9 @@ starting from the current directory with `rgrep'."
   ;; refile the current heading. With how I set it up, all the agenda files'
   ;; headings up to level 2 plus the "Notes" and "Tasks" headings in a separate
   ;; "projects.org" file are included as possible entries.
-  (setopt org-refile-targets '(("20250112T073531--projects.org" :regexp
+  (setopt org-refile-targets '(("projects.org" :regexp
                                 . "\\(?:\\(?:Note\\|Task\\)s\\)")
-                               ("20250120T090205--archive.org" :level . 0)
+                               ("archive.org" :level . 0)
                                (org-agenda-files :maxlevel . 2))
 
           ;; Show full path of file when refiling.
@@ -797,7 +797,7 @@ See also `org-save-all-org-buffers'."
     (let* ((agenda-files (append (mapcar 'file-truename
                                          (file-expand-wildcards
                                           (concat org-directory "*.org")))
-                                 '("20250120T090205--archive.org"))))
+                                 '("archive.org"))))
       (message "Saving org-agenda-files buffers...")
       (save-some-buffers t (lambda ()
                              (when (member (buffer-file-name) agenda-files)
@@ -944,13 +944,13 @@ See also `org-save-all-org-buffers'."
   ;; available time and moode. This keeps my workflow both focused and
   ;; stress-free.
   (setopt org-capture-templates
-          `(("i" "Inbox" entry (file "20250110T181524--inbox.org")
+          `(("i" "Inbox" entry (file "inbox.org")
              ,(concat "* TODO %?\n"
                       ":PROPERTIES:\n"
                       ":CAPTURED: %U\n"
                       ":END:\n\n"
                       "%i"))
-            ("m" "Meeting" entry (file+headline "20250111T062159--agenda.org"
+            ("m" "Meeting" entry (file+headline "agenda.org"
                                                 "Future")
              ,(concat "* %? :meeting:\n"
                       "DEADLINE: %t\n"
@@ -958,7 +958,7 @@ See also `org-save-all-org-buffers'."
                       ":CAPTURED: %U\n"
                       ":END:\n\n"
                       "%i"))
-            ("n" "Meeting note" entry (file "20250110T181524--inbox.org")
+            ("n" "Meeting note" entry (file "inbox.org")
              ,(concat "* Note (%a)\n"
                       ":PROPERTIES:\n"
                       ":CAPTURED: %U\n"
@@ -1040,9 +1040,9 @@ if possible."
   ;; Tasks I've finished today. Useful for reflecting on my accomplishments at
   ;; the end of the day or for archiving.
 
-  (setopt org-agenda-files '("20250110T181524--inbox.org"
-                             "20250111T062159--agenda.org"
-                             "20250112T073531--projects.org")
+  (setopt org-agenda-files '("inbox.org"
+                             "agenda.org"
+                             "projects.org")
           ;; Basic agenda setup
           org-agenda-show-outline-path nil
           org-agenda-window-setup 'current-window
