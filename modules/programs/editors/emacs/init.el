@@ -8926,6 +8926,7 @@ instead of the current one."
 (use-package agent-shell
   :config
   (require 'agent-shell-openai)
+  (require 'agent-shell-pi)
   (require 'agent-shell-kiro)
 
   ;; Kiro's v3 ACP server asks the client for its shell before creating a
