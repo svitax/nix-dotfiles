@@ -8920,6 +8920,10 @@ instead of the current one."
   (bind-keys :map embark-general-map
              ("?" . gptel-quick)))
 
+(use-package agent-shell
+  :config
+  (require 'agent-shell-openai))
+
 
 ;;;;;;;;;;;;;
 ;;;; irc ;;;;
