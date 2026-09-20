@@ -1316,3 +1316,10 @@ produces dates with a fixed length."
 
 ;;;;;;;;;;;;
 ;;;; ai ;;;;
+
+(use-package agent-shell
+  :config
+  (require 'agent-shell-pi)
+
+  (bind-keys :map agent-shell-mode-map
+             ("C-c C-l" . agent-shell-clear-buffer)))
