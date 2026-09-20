@@ -25,7 +25,7 @@
 
       programs.emacs = {
         enable = true;
-        package = pkgs.emacs-unstable;
+        package = pkgs.emacs31;
         extraPackages = _: with pkgs.emacsPackages; [
           fontaine pulsar lin cursory rainbow-mode highlight-numbers
           druid-modeline keycast visual-fill-column envrc inheritenv
