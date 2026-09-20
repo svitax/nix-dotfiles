@@ -6711,8 +6711,9 @@ When inside a table, re-align the table and move to the next field."
    ;; I don't like that Org binds one zillion keys, so if I want one for
    ;; something more important, I disable it from here.
    :map org-mode-map
-   ("<tab>" . +org-tab)
-   ("<backtab>" . +org-shifttab)
+   ;; ("<tab>" . +org-tab)
+   ;; ("<backtab>" . +org-shifttab)
+   ("<tab>" . org-cycle)
    ("C-'" . nil)
    ("C-," . nil)
    ("C-<return>" . nil)
