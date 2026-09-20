@@ -32,7 +32,7 @@
 
 (use-package modus-themes
   :init
-  (load-theme 'modus-vivendi))
+  (load-theme 'modus-vivendi t))
 
 ;;;;;;;;;;;;
 ;;;; ui ;;;;
