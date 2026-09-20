@@ -78,6 +78,7 @@
             ess
             pydoc
             dts-mode
+            magit
             git-modes
             pdf-tools
             saveplace-pdf-view
