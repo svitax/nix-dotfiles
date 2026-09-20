@@ -121,6 +121,6 @@
 
       home.packages = [ pkgs.coreutils-prefixed ];
 
-      home.file.".emacs.d/init.el".source = ./init.el;
+      home.file.".emacs.d/init.el".source = ./minimal-init.el;
     };
 }
