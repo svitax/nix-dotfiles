@@ -71,6 +71,7 @@
             inheritenv
             jinx
             vterm
+            ghostel
             treesit-grammars.with-all-grammars
             nix-mode
             nix-ts-mode
