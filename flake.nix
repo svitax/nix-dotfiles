@@ -19,6 +19,9 @@
 
     emacs-overlay.url = "github:nix-community/emacs-overlay";
 
+    pi.url = "github:lukasl-dev/pi.nix";
+    pi.inputs.nixpkgs.follows = "nixpkgs";
+
     kanata-darwin.url = "github:not-in-stock/kanata-darwin";
     kanata-darwin.inputs.nixpkgs.follows = "nixpkgs";
   };
