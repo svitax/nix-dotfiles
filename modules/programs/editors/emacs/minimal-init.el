@@ -75,6 +75,23 @@
   (setq-default whitespace-global-modes '(prog-mode text-mode))
   (global-whitespace-mode))
 
+;;;;;;;;;;;;;;;;;;;;;
+;;;; environment ;;;;
+
+(defconst +darwin-bash "/run/current-system/sw/bin/bash")
+
+(use-package exec-path-from-shell
+  :config
+  ;; A macOS GUI Emacs is launched by the window server rather than from a login
+  ;; shell, so it does not inherit the shell's environment -- most importantly
+  ;; `PATH'. This package runs the shell once at startup and copies the
+  ;; resulting environment into Emacs. It is only needed for the GUI build on
+  ;; macOS; terminal Emacs and Emacs on Linux already inherit the shell
+  ;; environment.
+  (when (memq window-system '(mac ns))
+    (setopt exec-path-from-shell-shell-name +darwin-bash)
+    (exec-path-from-shell-initialize)))
+
 ;;;;;;;;;;;;;;;
 ;;;; files ;;;;
 
