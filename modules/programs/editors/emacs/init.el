@@ -9130,8 +9130,10 @@ which backends are configured and usable."
   ;; Powers are available through Kiro's v3 engine. Keep authentication in the
   ;; local CLI process when Kiro runs over ACP.
   (setopt agent-shell-kiro-acp-command
-          '("kiro-cli" "acp" "--agent-engine" "v3" "--auth-method" "cli")))
+          '("kiro-cli" "acp" "--agent-engine" "v3" "--auth-method" "cli"))
 
+  (bind-keys :map agent-shell-mode-map
+             ("C-c C-l" . agent-shell-clear-buffer)))
 
 ;;;;;;;;;;;;;
 ;;;; irc ;;;;
