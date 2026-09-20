@@ -686,6 +686,8 @@ non-nil."
 ;;;; environment ;;;;
 ;;;;;;;;;;;;;;;;;;;;;
 
+(defconst +darwin-bash "/run/current-system/sw/bin/bash")
+
 (use-package exec-path-from-shell
   :config
   ;; A macOS GUI Emacs is launched by the window server rather than from a login
@@ -695,7 +697,7 @@ non-nil."
   ;; macOS; terminal Emacs and Emacs on Linux already inherit the shell
   ;; environment.
   (when (memq window-system '(mac ns))
-    (setopt exec-path-from-shell-shell-name "/bin/bash")
+    (setopt exec-path-from-shell-shell-name +darwin-bash)
     (exec-path-from-shell-initialize)))
 
 (use-package envrc
@@ -5000,7 +5002,8 @@ Set TARGET as the TARGET to build when set."
 (use-package shell
   :config
   (when (eq system-type 'darwin)
-    (setopt explicit-shell-file-name "/bin/bash"))
+    (setopt explicit-shell-file-name +darwin-bash
+            shell-file-name +darwin-bash))
 
   ;; A terminal ("terminal emulator") is an application that provides a
   ;; text-centric interface and handles all the technicalities of presenting
@@ -5267,7 +5270,7 @@ With prefix argument ARG, prompt for a directory.")
           vterm-max-scrollback 9999)
 
   (when (eq system-type 'darwin)
-    (setopt vterm-shell "/bin/bash"))
+    (setopt vterm-shell +darwin-bash))
 
   (bind-keys :map ctl-x-map
              ("<return>" . +vterm-pop-to-buffer)))
