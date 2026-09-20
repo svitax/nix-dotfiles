@@ -46,6 +46,16 @@
                 printf "\e]%s\e\\" "$1"
             fi
           }
+
+          if [ -n "$INSIDE_EMACS" ] && [ "$INSIDE_EMACS" = "vterm" ]; then
+            vterm_prompt_end() {
+              vterm_printf "51;A$(whoami)@$(hostname):$(pwd)"
+            }
+            vterm_osc7() {
+              vterm_printf "7;file://$(hostname)$(pwd)"
+            }
+            PROMPT_COMMAND="''${PROMPT_COMMAND:+$PROMPT_COMMAND; }vterm_prompt_end; vterm_osc7"
+          fi
         '';
       };
     };
