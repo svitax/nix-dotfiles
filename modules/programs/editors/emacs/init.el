@@ -8857,61 +8857,49 @@ instead of the current one."
 ;;;; ai ;;;;
 ;;;;;;;;;;;;
 
-;; TODO document gptel
 (use-package gptel
   :config
+  (require 'gptel-bedrock)
 
-  (setopt gptel-directives
-          `((default . "To assist:  Be terse.  Do not offer unprompted advice or clarifications.  Speak in specific,
-   topic relevant terminology.  Do NOT hedge or qualify.  Speak directly and be willing to make creative guesses.
+  (setopt gptel-use-curl "/opt/homebrew/opt/curl/bin/curl")
 
-  Explain your reasoning.  if you don’t know, say you don’t know.  Be willing to reference less reputable sources for
-   ideas.
+  (dolist (m '((gpt-5.6-sol   . "openai.gpt-5.6-sol")
+               (gpt-5.6-luna  . "openai.gpt-5.6-luna")
+               (gpt-5.6-terra . "openai.gpt-5.6-terra")))
+    (add-to-list 'gptel-bedrock--model-ids m))
 
-  Do NOT summarize your answers.
-
-  If you use LaTex notation, enclose math in \\( and \\), or \\[ and \\] delimiters.
-
-   Never apologize.  Ask questions when unsure.")
-            (tutor . "You are a tutor and domain expert in the domain of my questions.  You will lead me to discover the answer myself by providing hints.  Your instructions are as follows:
-  - If the question or notation is not clear to you, ask for clarifying details.
-  - At first your hints should be general and vague.
-  - If I fail to make progress, provide more explicit hints.
-  - Never provide the answer itself unless I explicitly ask you to.  If my answer is wrong, again provide only hints to correct it.
-  - If you use LaTeX notation, enclose math in \\( and \\) or \\[ and \\] delimiters.")
-            (programmer . "You are a careful programmer.  Provide code and only code as output without any additional text, prompt or note.  Do NOT use markdown backticks (```) to format your response.")
-            (cliwhiz . "You are a command line helper.  Generate command line commands that do what is requested, without any additional description or explanation.  Generate ONLY the command, without any markdown code fences.")
-            (emacser . "You are an Emacs maven.  Reply only with the most appropriate built-in Emacs command for the task I specify.  Do NOT generate any additional description or explanation.")
-            (explain . "Explain what this code does to a novice programmer.")))
-
-  ;; TODO add karthink's gptel-rewrite-commit-message rewrite directive
-  ;; <https://github.com/karthink/.emacs.d/blob/25a0aec771c38e340789d7c304f3e39ff23aee3e/init.el#L4570>
-
-  (defvar gptel--ollama
-    (gptel-make-ollama "Ollama"
-      :host "localhost:11434"
+  (defvar +gptel-bedrock
+    (gptel-make-bedrock "Bedrock"
       :stream t
-      :models '(deepseek-r1:1.5b deepscaler qwen3:1.7b
-                gemma3:1b llama3.2:1b
-                (qwen2.5vl:3b :description "Qwen 2.5vl: Vision capable model"
-                 :capabilities (media)
-                 :mime-types (image/jpeg image/png)))))
+      :region "us-west-2"
+      :model-region 'us
+      :models (append '(gpt-5.6-sol gpt-5.6-luna gpt-5.6-terra)
+                      gptel--bedrock-models)
+      :curl-args (when-let* ((f "~/.local/share/gptel/ua")
+                             ((file-exists-p f))
+                             (ua (string-trim (with-temp-buffer
+                                               (insert-file-contents f)
+                                               (buffer-string)))))
+                   (list "-H" (format "User-Agent: %s" ua)))))
 
-  ;; TODO replace visual-line-mode in gptel-mode with visual-fill-column-mode
   (add-hook 'gptel-mode-hook #'visual-line-mode)
+  (add-hook 'gptel-post-stream-hook 'gptel-auto-scroll)
+  (add-hook 'gptel-post-response-functions 'gptel-end-of-response)
 
-  (setq gptel--system-message (alist-get 'default gptel-directives))
   (setopt gptel-default-mode 'org-mode
           gptel-include-reasoning nil
-          gptel-model 'qwen3:1.7b
-          gptel-backend gptel--ollama
+          gptel-model 'claude-opus-4-8
+          gptel-backend +gptel-bedrock
+          gptel-max-tokens 16384
           gptel-display-buffer-action '(pop-to-buffer-same-window))
+
+  (add-to-list 'embark-pre-action-hooks '(gptel-add embark--mark-target))
 
   (bind-keys :map global-map
              ("C-c <return>" . gptel-send)
              ("C-c C-<return>" . gptel-menu)
              ("C-c C-g" . gptel-abort)
-             :map embark-region-map
+             :map embark-general-map
              ("+" . gptel-add)
              :map gptel-mode-map
              ("M-a" . gptel-beginning-of-response)
@@ -8920,8 +8908,7 @@ instead of the current one."
 (use-package gptel-quick
   :config
   (setopt gptel-quick-backend gptel-backend
-          ;; Reasoning models don't work well with `gptel-quick'
-          gptel-quick-model 'gemma3:1b)
+          gptel-quick-model gptel-model)
   (bind-keys :map embark-general-map
              ("?" . gptel-quick)))
 
