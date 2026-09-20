@@ -3,7 +3,7 @@
 }:
 {
   flake.modules.homeManager.bash =
-    { pkgs, ... }:
+    { lib, pkgs, ... }:
     {
       home.file.".local/share/my_bash/dircolors".source = ./dircolors;
 
@@ -15,6 +15,10 @@
 
       programs.bash = {
         enable = true;
+        profileExtra = lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
+          export BASH_SILENCE_DEPRECATION_WARNING=1
+        '';
+
         initExtra = ''
           _checkexec ()
           {
