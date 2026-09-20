@@ -2478,9 +2478,7 @@ window if it's the only one."
           split-window-preferred-direction 'horizontal)
 
   ;; Respects display actions when switching buffers
-  (setopt switch-to-buffer-obey-display-actions t)
-  ;; Ensure Org src buffers are opened using display-buffer
-  (setopt org-src-window-setup 'plain))
+  (setopt switch-to-buffer-obey-display-actions t))
 
 ;;;;;;;;;;;;;;
 ;;;; tabs ;;;;
@@ -6273,7 +6271,9 @@ written in lower case and ignore casing while spell-checking."
           org-loop-over-headlines-in-active-region 'start-level
           org-insert-heading-respect-content t
           org-fontify-quote-and-verse-blocks t
-          org-bookmark-names-plist nil)
+          org-bookmark-names-plist nil
+          ;; Ensure Org src buffers are opened using `display-buffer'.
+          org-src-window-setup 'plain)
 
   ;; Perhaps the most obvious feature of the Org syntax is the heading
   ;; levels. Users can fold them to conceal or reveal only the section of the
