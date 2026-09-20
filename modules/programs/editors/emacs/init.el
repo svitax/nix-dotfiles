@@ -9091,6 +9091,9 @@ which backends are configured and usable."
              ("M-a" . gptel-beginning-of-response)
              ("M-e" . gptel-end-of-response)))
 
+(use-package gptel-agent
+  :config (gptel-agent-update))
+
 (use-package gptel-quick
   :config
   (setopt gptel-quick-backend gptel-backend

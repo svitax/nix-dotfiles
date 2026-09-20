@@ -97,6 +97,7 @@
             shr-tag-pre-highlight
             elpher
             gptel
+            gptel-agent
             gptel-quick
             nerd-icons
             nerd-icons-completion
