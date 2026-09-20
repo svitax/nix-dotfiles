@@ -696,6 +696,11 @@ starting from the current directory with `rgrep'."
 ;;;;;;;;;;;;;
 ;;;; org ;;;;
 
+(defconst +zettelkasten-directory
+  (expand-file-name (if (eq system-type 'darwin)
+                        "~/Documents/zettelkasten/"
+                      "~/OneDrive/zettelkasten/")))
+
 (use-package org
   ;; Org, also known as "Org mode", is one of the potentially most useful
   ;; feature sets available to every Emacs user. At its core, Org is a
@@ -720,7 +725,7 @@ starting from the current directory with `rgrep'."
   ;; In short, if something can be done with plain text, Org probably does it
   ;; already or has all the elements for piecing it together.
   :init
-  (setopt org-directory (expand-file-name "~/OneDrive/zettelkasten/"))
+  (setopt org-directory +zettelkasten-directory)
   ;; Must be evaluated before Org is loaded, otherwise we have to use the Custom
   ;; UI. No thanks!
   (setopt org-export-backends '(html texinfo md))
@@ -1260,7 +1265,7 @@ produces dates with a fixed length."
   ;; retrieval easier. Denote provides facilities to rename files, regardless of
   ;; file type.
 
-  (setopt denote-directory (expand-file-name "~/OneDrive/zettelkasten/")
+  (setopt denote-directory +zettelkasten-directory
           ;; If you want to have a "controlled vocabulary" of keywords, meaning
           ;; that you only use a predefined set of them, then you want
           ;; `denote-infer-keywords' set to nil, and `denote-known-keywords' to
@@ -1278,7 +1283,7 @@ produces dates with a fixed length."
   ;;
   ;; If you want the generic approach, which is great if you rename files
   ;; Denote-style in lots of different places, use `denote-dired-mode'.
-  (setopt denote-dired-directories `(,(expand-file-name "~/OneDrive/zettelkasten"))
+  (setopt denote-dired-directories `(,(directory-file-name +zettelkasten-directory))
           denote-dired-directories-include-subdirectories t)
   (add-hook 'dired-mode-hook #'denote-dired-mode-in-directories)
 
