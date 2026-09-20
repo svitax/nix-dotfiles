@@ -8895,6 +8895,192 @@ instead of the current one."
 
   (add-to-list 'embark-pre-action-hooks '(gptel-add embark--mark-target))
 
+  ;; ketch — stateless research CLI: web/code/docs search, scrape, crawl
+  ;; https://github.com/1broseidon/ketch
+  (defun +ketch--run (callback &rest args)
+    "Run ketch with ARGS asynchronously; pass output to CALLBACK.
+ARGS are flattened and nils dropped.  If the first element of ARGS is
+the keyword :stdin, the second is sent to the process as input."
+    (let* ((stdin (when (eq (car args) :stdin) (cadr args)))
+           (args (if stdin (cddr args) args))
+           (buf (generate-new-buffer " *ketch*"))
+           (proc
+            (make-process
+             :name "ketch" :buffer buf :noquery t :connection-type 'pipe
+             :command (cons "ketch" (flatten-tree (remq nil args)))
+             :sentinel
+             (lambda (proc _event)
+               (when (memq (process-status proc) '(exit signal))
+                 (unwind-protect
+                     (funcall callback
+                              (with-current-buffer (process-buffer proc)
+                                (if (zerop (process-exit-status proc))
+                                    (buffer-string)
+                                  (format "ketch failed (exit %d): %s
+Exit codes: 2 bad input, 3 not found, 4 upstream/network failure, 5
+missing precondition (unconfigured backend or API key), 6 cancelled."
+                                          (process-exit-status proc)
+                                          (buffer-string)))))
+                   (kill-buffer (process-buffer proc))))))))
+      (when stdin
+        (process-send-string proc stdin)
+        (process-send-eof proc))))
+
+  (defun +ketch--flag (value flag)
+    "Return FLAG when VALUE is true, treating :json-false as false."
+    (and value (not (eq value :json-false)) flag))
+
+  (gptel-make-tool
+   :name "KetchSearch" :async t :category "ketch"
+   :function (lambda (cb query &optional scrape backend multi limit max-chars)
+               (+ketch--run cb "search" query
+                            (+ketch--flag scrape "--scrape")
+                            (and backend (list "--backend" backend))
+                            (and multi (concat "--multi=" multi))
+                            (and limit (list "--limit" (number-to-string limit)))
+                            (and max-chars (list "--max-chars"
+                                                 (number-to-string max-chars)))))
+   :description "Search the live web.  Returns titles, URLs and snippets;
+set scrape to also fetch and extract full page content per result (use
+max_chars to bound it).  Use multi to federate across several backends
+with rank fusion when one engine's results look thin."
+   :args '((:name "query" :type string :description "Search query")
+           (:name "scrape" :type boolean :optional t
+            :description "Fetch full content of each result")
+           (:name "backend" :type string :optional t
+            :description "One of: brave, ddg, searxng, exa, firecrawl,
+keenable, tavily, parallel, serpbase.  Omit for the configured default.")
+           (:name "multi" :type string :optional t
+            :description "Federated search: \"all\" or a comma-separated
+backend list, e.g. \"ddg,exa\".  Mutually exclusive with backend.")
+           (:name "limit" :type integer :optional t
+            :description "Max results (default 5)")
+           (:name "max_chars" :type integer :optional t
+            :description "Truncate scraped markdown to N chars")))
+
+  (gptel-make-tool
+   :name "KetchCode" :async t :category "ketch"
+   :function (lambda (cb query &optional lang regex limit backend)
+               (+ketch--run cb "code" query
+                            (and lang (list "--lang" lang))
+                            (+ketch--flag regex "--regex")
+                            (and limit (list "--limit" (number-to-string limit)))
+                            (and backend (list "--backend" backend))))
+   :description "Grep real open-source code across public repos, with
+repo/file/line context.  Use to find real-world usage examples of an
+API, function or pattern.  Not for the local codebase."
+   :args '((:name "query" :type string :description "Code search query")
+           (:name "lang" :type string :optional t
+            :description "Language filter, e.g. go, python, elisp")
+           (:name "regex" :type boolean :optional t
+            :description "Interpret query as a regular expression")
+           (:name "limit" :type integer :optional t
+            :description "Max results (default 5)")
+           (:name "backend" :type string :optional t
+            :description "grepapp (default), sourcegraph, or github")))
+
+  (gptel-make-tool
+   :name "KetchDocs" :async t :category "ketch"
+   :function (lambda (cb query &optional library resolve tokens)
+               (+ketch--run cb "docs" query
+                            (and library (list "--library" library))
+                            (+ketch--flag resolve "--resolve")
+                            (and tokens (list "--tokens" (number-to-string tokens)))))
+   :description "Look up curated, version-aware library/framework
+documentation (Context7).  Pass library as a Context7 ID like
+/org/repo to skip resolution, or set resolve to look up a library's ID
+first."
+   :args '((:name "query" :type string :description "Documentation query")
+           (:name "library" :type string :optional t
+            :description "Context7 library ID, e.g. /vercel/next.js")
+           (:name "resolve" :type boolean :optional t
+            :description "Resolve a library name to its ID instead of searching")
+           (:name "tokens" :type integer :optional t
+            :description "Token budget for returned docs (default 4000)")))
+
+  (gptel-make-tool
+   :name "KetchScrape" :async t :category "ketch"
+   :function (lambda (cb urls &optional select force-browser no-cache max-chars)
+               (+ketch--run cb "scrape" (append urls nil)
+                            (and select (list "--select" select))
+                            (+ketch--flag force-browser "--force-browser")
+                            (+ketch--flag no-cache "--no-cache")
+                            (and max-chars (list "--max-chars"
+                                                 (number-to-string max-chars)))))
+   :description "Fetch one or more URLs (HTML or PDF) and extract clean
+markdown.  JS-rendered pages fall back to headless browser
+automatically; force_browser skips detection.  Results are cached; set
+no_cache to refetch.  Use select with a CSS selector to grab specific
+elements instead of readability extraction."
+   :args '((:name "urls" :type array :items (:type string)
+            :description "URL or URLs to fetch")
+           (:name "select" :type string :optional t
+            :description "CSS selector to extract specific elements")
+           (:name "force_browser" :type boolean :optional t
+            :description "Always render via headless browser")
+           (:name "no_cache" :type boolean :optional t
+            :description "Bypass the page cache")
+           (:name "max_chars" :type integer :optional t
+            :description "Truncate markdown to N chars")))
+
+  (gptel-make-tool
+   :name "KetchExtract" :async t :category "ketch"
+   :function (lambda (cb html &optional select url)
+               (+ketch--run cb :stdin html "extract"
+                            (and select (list "--select" select))
+                            (and url (list "--url" url))))
+   :description "Convert raw HTML you already have into clean markdown —
+no fetch, no cache.  Pass the source url for relative-link resolution."
+   :args '((:name "html" :type string :description "Raw HTML input")
+           (:name "select" :type string :optional t
+            :description "CSS selector to extract specific elements")
+           (:name "url" :type string :optional t
+            :description "Source URL for metadata and relative links")))
+
+  (gptel-make-tool
+   :name "KetchCrawl" :async t :category "ketch"
+   :function (lambda (cb url &optional depth sitemap allow deny background)
+               (+ketch--run cb "crawl" url
+                            (and depth (list "--depth" (number-to-string depth)))
+                            (+ketch--flag sitemap "--sitemap")
+                            (and allow (list "--allow" allow))
+                            (and deny (list "--deny" deny))
+                            (+ketch--flag background "--background")))
+   :description "BFS-crawl a site (or its sitemap) and extract pages as
+markdown.  Prefer KetchScrape for known URLs; crawl only when pages
+must be discovered.  For large crawls set background, which returns a
+crawl ID immediately — check it with KetchCrawlJobs."
+   :args '((:name "url" :type string :description "Seed or sitemap URL")
+           (:name "depth" :type integer :optional t
+            :description "Max BFS depth (default 3)")
+           (:name "sitemap" :type boolean :optional t
+            :description "Treat seed URL as a sitemap")
+           (:name "allow" :type string :optional t
+            :description "Path substring filter; only matching paths crawled")
+           (:name "deny" :type string :optional t
+            :description "Regex deny pattern")
+           (:name "background" :type boolean :optional t
+            :description "Run in background and return a crawl ID")))
+
+  (gptel-make-tool
+   :name "KetchCrawlJobs" :async t :category "ketch"
+   :function (lambda (cb &optional stop-id)
+               (if stop-id
+                   (+ketch--run cb "crawl" "stop" stop-id)
+                 (+ketch--run cb "crawl" "status")))
+   :description "Show status of background crawls, or stop one by
+passing its crawl ID as stop_id."
+   :args '((:name "stop_id" :type string :optional t
+            :description "Crawl ID to stop; omit to list crawl statuses")))
+
+  (gptel-make-tool
+   :name "KetchDoctor" :async t :category "ketch"
+   :function (lambda (cb) (+ketch--run cb "doctor"))
+   :description "Live health check of every ketch backend, the browser,
+and the cache.  Run when another Ketch tool fails with exit 5 to see
+which backends are configured and usable."
+   :args nil)
+
   (bind-keys :map global-map
              ("C-c <return>" . gptel-send)
              ("C-c C-<return>" . gptel-menu)
