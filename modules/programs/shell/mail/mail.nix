@@ -8,6 +8,7 @@
       environment.systemPackages = with pkgs; [
         isync
         msmtp
+        notmuch
       ];
 
       home-manager.sharedModules = [
@@ -15,6 +16,15 @@
           home.file = {
             ".mbsyncrc".source = ./mbsync/.gmail-mbsyncrc;
             ".config/msmtp/config".source = ./msmtp/gmail-config;
+            ".notmuch-config".source = ./notmuch/.notmuch-config-gmail;
+            "mail/.notmuch/hooks/pre-new" = {
+              source = ./notmuch/pre-new;
+              executable = true;
+            };
+            "mail/.notmuch/hooks/post-new" = {
+              source = ./notmuch/post-new;
+              executable = true;
+            };
           };
         }
       ];
@@ -24,6 +34,7 @@
         serviceConfig = {
           Type = "oneshot";
           ExecStart = "${pkgs.isync}/bin/mbsync -Va";
+          ExecStartPost = "${pkgs.notmuch}/bin/notmuch new";
         };
         wantedBy = [ "default.target" ];
       };
