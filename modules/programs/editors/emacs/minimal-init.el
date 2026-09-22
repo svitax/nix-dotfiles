@@ -1314,6 +1314,579 @@ produces dates with a fixed length."
 ;;;;;;;;;;;;;;;
 ;;;; email ;;;;
 
+(setopt user-full-name "Igor Santos")
+
+(use-package message
+  :config
+  ;; Across all Emacs mail clients that I have used (`gnus', `mu4e', and
+  ;; `notmuch') message composition is handled by the same built-in library:
+  ;; `message.el'. It produces a buffer with email headers at the top, followed
+  ;; by a separator line, and then the body of the message where we write what
+  ;; we want. The body can have a signature automatically appended to it.
+  ;;
+  ;; Between frictionless encryption and the ease of editing text in a message
+  ;; composition buffer, the email setup I have in Emacs is the most potent I
+  ;; have ever used.
+
+  ;; Message buffers can integrate with the system's GPG agent to encrypt the
+  ;; current message. This is done by inserting a special MIME tag at the top of
+  ;; the message body. I do it by typing "C-c C-m C-e", which invokes the
+  ;; command (`mml-secure-message-sign-encrypt'). If the GPG agent is running
+  ;; and the password is already saved in the keyring, the message is sent
+  ;; encrypted without any further prompts (Emacs generally treats encrypted
+  ;; files transparently if everything is set up at the environment level).
+  (setopt mm-encrypt-option nil ; use 'guided for both if you need more control
+          mm-sign-option nil)
+
+  (setopt mml-secure-openpgp-encrypt-to-self t
+          mml-secure-openpgp-sign-with-sender t
+          mml-secure-smime-encrypt-to-self t
+          mml-secure-smime-sign-with-sender t)
+
+  ;; Automatically sign every email.
+  ;; (add-hook 'message-send-hook 'mml-secure-message-sign-pgpmime)
+
+  ;; When citing a portion of text, I do not need to include the entirety of it,
+  ;; but also the parts that are pertinent to the matter at hand. I thus
+  ;; frequently elide text by marking it and typing "C-c C-e"
+  ;; (`message-elide-region'). The `message-elide-ellipsis' I specify here turns
+  ;; the region into a cited snippet that references the line count, like:
+  ;;
+  ;;    > From: Some Name <name@domain.tld>
+  ;;    > Date: Tue, 9 Jan 2024 06:58:38 +0200
+  ;;    >
+  ;;    > Some text I am commenting on.
+  ;;
+  ;;    My comment on it.
+  ;;
+  ;;    > Something that shows lots of details I do not need to keep in place:
+  ;;    >
+  ;;    > [... 20 lines elided]
+  ;;
+  ;;    Another comment of mine here
+  (setopt message-elide-ellipsis "\n> [... %l lines elided]\n")
+
+  ;; To attach a file, type "C-c C-a" (`mml-attach-file'). This uses minibuffer
+  ;; completion to select a single file. An alternative is to use `dired' to
+  ;; produce a file listing, mark the relevant files, and attach them from
+  ;; there (`gnus-dired-mode').
+
+  ;; Once the message is done, type "C-c C-c" to send it. The exact command
+  ;; depends on the mail user agent. In my case, it is
+  ;; `notmuch-mua-send-and-exit'. By default, Emacs prompts for confirmation
+  ;; before sending out the message. I disable that by modifying
+  ;; `message-confirm-send'. Similarly, I prefer to delete the buffer of a sent
+  ;; message, so I change the value of `message-kill-buffer-on-exit'.
+  (setopt mail-user-agent 'message-user-agent
+          message-mail-user-agent t  ; use `mail-user-agent'
+          compose-mail-user-agent-warnings nil)
+
+  (add-hook 'message-setup-hook #'message-sort-headers)
+  (setopt mail-header-separator "--text follows this line--")
+
+  (setopt message-signature nil
+          mail-signature message-signature)
+
+  (setopt message-confirm-send nil
+          message-kill-buffer-on-exit t
+          message-wide-reply-confirm-recipients nil
+          message-forward-as-mime t)
+
+  (defun +message-display-newlines ()
+    (when (boundp 'whitespace-style)
+      (setq-local whitespace-style (append '(newline newline-mark))))
+    (whitespace-mode -1)
+    (whitespace-mode +1))
+
+  (add-hook 'message-mode-hook #'+message-display-newlines))
+
+(use-package sendmail
+  ;; I use the external `msmtp' program to handle email sending, else to set up
+  ;; the Mail Transfer Agent (MTA). We need to tell Emacs to use the msmtp
+  ;; program, unless we compatibility layer to set the system's `sendmail'
+  ;; utility to msmtp.
+  ;;
+  ;; What I like about this approach is that I do not have to specify any login
+  ;; credentials in Emacs and can, in principle, define distinct authentication
+  ;; methods for different email accounts.
+  :config
+  (setopt sendmail-program (executable-find "msmtp")
+          send-mail-function #'sendmail-send-it
+          message-sendmail-envelope-from 'header))
+
+(use-package notmuch
+  ;; When we refer to `notmuch' we cover three distinct concepts:
+  ;;
+  ;; The command-line mail indexer
+  ;;    It produces a database out of our local mail directory. We can then
+  ;;    query the database to get to the email we are looking for.
+  ;;
+  ;; The Mail User Agent (MUA), else email client
+  ;;    It provides an Emacs interface to the aforementioned indexer. This MUA
+  ;;    also draws linkages between other programs, to write and send
+  ;;    messages. The user does not need to know that under the hood it is not
+  ;;    one "thing" that gets the job done, though this is how it appears prima
+  ;;    facile.
+  ;;
+  ;; The system package
+  ;;    Most `notumuch' system packages bundle the above two. In fact, the
+  ;;    indexer and the Emacs MUA are maintained in tandem by the same
+  ;;    developers.
+
+  :config
+  ;; To actually use the `notmuch' mail user agent, we need to specify (i) who
+  ;; we are and (ii) where should sent mail be directed to. This is that the
+  ;; user options `notmuch-identities' and `notmuch-fcc-dirs' are about.
+  ;;
+  ;; At any rate, the format of `notmuch-identities' is like this:
+  ;;
+  ;;    (setopt notmuch-identities '("My Fullname <someone@somewhere.com>"
+  ;;                                 "Nickname <just-my-nick@somewhere.com>"))
+  (setq notmuch-identities
+        `(,(format "%s <%s>"
+            user-full-name
+            user-mail-address)))
+
+  ;; While the corresponding `notmuch-fcc-dirs' map those accounts to the
+  ;; relative path of their local sent mail folder (it is relative to the root
+  ;; of the directory that `notmuch' indexes, so something like
+  ;; `~/mail/gmail/sent' needs to be written as `gmail/sent'). The data
+  ;; structure looks like this:
+  ;;
+  ;;    (setopt notmuch-fcc-dirs
+  ;;            '(("someone@somewhere.com" . "someone/sent")
+  ;;               "nickname@somewhere.com" . "nickname/sent"))
+  (setq notmuch-fcc-dirs nil)
+
+  ;; When we use the `notmuch' Emacs command to get into the mail user agent, we
+  ;; are presented in the "hello" buffer. It contains a set of pseudo-graphical
+  ;; widgets to check the available tags, view recent searches, perform a new
+  ;; search, and the like. I find it too busy and not useful, as all that
+  ;; functionality is already available directly with key bindings. Why navigate
+  ;; all the way to the search box when "s" (`notmuch-search') initiates a new
+  ;; search? As always, use "M-x describe-mode" (or type `C-h m') to learn about
+  ;; the keys and commands of the current major mode (as well as to check all
+  ;; the minor modes that are effective therein).
+  ;;
+  ;; My "hello" buffer is a single vertical listing of my saved searches. Those
+  ;; include the name of the search, such as `inbox', followed by a total
+  ;; message count. Everything else is removed. As such, the values of
+  ;; `notmuch-hello-recent-searches-max' and `notmuch-show-all-tags-list' are
+  ;; not relevant.
+  (setopt notmuch-show-logo nil
+          notmuch-column-control 1.0
+          notmuch-hello-auto-refresh t
+          notmuch-hello-recent-searches-max 20
+          notmuch-hello-thousands-separator ""
+          notmuch-hello-sections '(notmuch-hello-insert-saved-searches)
+          notmuch-show-all-tags-list t)
+
+  ;; The search buffers are the interface I work with the most. They provide a
+  ;; listing of all message threads that match the given search terms.
+  ;;
+  ;; Most of the configurations I have here are stylistic in nature. The one
+  ;; that defines necessary functionality is the value of the user option
+  ;; `notmuch-saved-searches'. The `:query' of those saved searches is what we
+  ;; would normally pass at the command line on the `notmuch search' invocation,
+  ;; or inside of the mail user agent by typing "s" (`notmuch-search').
+  (setopt notmuch-search-oldest-first nil
+          notmuch-search-result-format '(("date" . "%12s  ")
+                                         ("count" . "%-7s  ")
+                                         ("authors" . "%-20s  ")
+                                         ("subject" . "%-80s  ")
+                                         ("tags" . "(%s)"))
+          notmuch-tree-result-format '(("date" . "%12s  ")
+                                       ("authors" . "%-20s  ")
+                                       ((("tree" . "%s")
+                                         ("subject" . "%s"))
+                                        . " %-80s  ")
+                                       ("tags" . "(%s)"))
+          notmuch-search-line-faces '(("unread" . notmuch-search-unread-face)
+                                      ;; I disabled this because I add a
+                                      ;; cosmetic emoji via
+                                      ;; `notmuch-tag-formats'. This way I do
+                                      ;; not get an intense style which is very
+                                      ;; distracting when I filter my mail to
+                                      ;; include this tag.
+                                      ;;
+                                      ;; ("flagged" . notmuch-search-flagged-face)
+                                      ;;
+                                      ;; Using italic instead is just
+                                      ;; fine. Though I also tried it without
+                                      ;; any face and I was okay with it. The
+                                      ;; upside of having a face is that you can
+                                      ;; identify the message even when the
+                                      ;; window is split and you don't see the
+                                      ;; tags.
+                                      ("flagged" . italic))
+          notmuch-show-empty-saved-searches t
+          notmuch-saved-searches `(( :name "💬 all unread (inbox)"
+                                     :query "tag:unread and tag:inbox"
+                                     :sort-order newest-first
+                                     :key ,(kbd "u"))
+                                   ( :name "📥 inbox"
+                                     :query "tag:inbox"
+                                     :sort-order newest-first
+                                     :key ,(kbd "i"))))
+
+  ;; Part of the value of using a mail indexer is the ability to tag
+  ;; messages. These help with data retrieval and filtering. For `notmuch', tags
+  ;; are a purely indexing construct, meaning that they are not written to the
+  ;; underlying file. An exception to this are the standard IMAP tags for
+  ;; read/unread, seen, attachments, and deleted (I think that's all, but please
+  ;; double check).
+  ;;
+  ;; The "+" or "-" prefix indicates whether a tag is added or removed from the
+  ;; list. The same characters work as key bindings in all `notmuch' buffers to
+  ;; bring up a minibuffer interface for adding/removing tags. This interface
+  ;; accetps multiple entries, so even if we start with a "-" we can still
+  ;; continue with an addition.
+  ;;
+  ;; Otherwise, tagging operations follow a predefined scheme, specified in the
+  ;; user option `notmuch-tagging-keys'.
+  (setopt notmuch-message-replied-tags '("+replied")
+          notmuch-message-forwarded-tags '("+forwarded")
+          notmuch-show-mark-read-tags '("-unread")
+          notmuch-draft-tags '("+draft")
+          notmuch-draft-folder "drafts"
+          notmuch-draft-save-plaintext 'ask)
+
+  (defcustom +notmuch-delete-tag "deleted"
+    "Single tag that applies to mail marked for deletion.
+This is used by `+notmuch-delete-mail'.")
+
+  (defcustom +notmuch-mark-delete-tags
+    `(,(format "+%s" +notmuch-delete-tag) "-inbox" "-unread")
+    "List of tags to mark for deletion.
+To actually delete email, refer to `+notmuch-delete-mail'."
+    :type '(repeat string)
+    :group 'notmuch)
+
+  (defcustom +notmuch-mark-trash-tags '("+trash" "-unread" "-inbox")
+    "List of tags to mark as trash."
+    :type '(repeat string)
+    :group 'notmuch)
+
+  (defcustom +notmuch-mark-flag-tags '("+flag" "-unread")
+    "List of tags to mark as important (flagged).
+This gets the `notmuch-tag-flagged' face, if that is specified in
+`notmuch-tag-formats'."
+    :type '(repeat string)
+    :group 'notmuch)
+
+  (defcustom +notmuch-mark-spam-tags '("+spam" "-inbox" "-unread")
+    "List of tags to mark as spam."
+    :type '(repeat string)
+    :group 'notmuch)
+
+  (defcustom +notmuch-mark-todo-tags '("+todo" "-unread")
+    "List of tags to mark as todo."
+    :type '(repeat string)
+    :group 'notmuch)
+
+  ;; All emojis are cosmetic. The tags are just the text: I would not like to
+  ;; input emoji for searching.
+  (setq notmuch-tag-formats
+        '(("unread" (propertize tag 'face 'notmuch-tag-unread))
+          ("flag" (propertize tag 'face 'notmuch-tag-flagged)
+           (concat tag "🚩"))
+          ("todo" (propertize tag 'face 'notmuch-tag-flagged)
+           (concat tag "📋"))
+          ("encrypted" (concat tag "🔒"))
+          ("attachment" (concat tag "📎")))
+        notmuch-tag-deleted-formats
+        '(("unread" (notmuch-apply-face bare-tag 'notmuch-tag-deleted)
+           (concat "👁️‍🗨️" tag))
+          (".*" (notmuch-apply-face tag 'notmuch-tag-deleted)
+           (concat "🚫" tag)))
+        notmuch-tag-added-formats
+        '(("deleted" (notmuch-apply-face tag 'notmuch-tag-added)
+           (concat "💥" tag))
+          ("trash" (notmuch-apply-face tag 'notmuch-tag-added)
+           (concat "🗑️" tag))
+          ("todo" (notmuch-apply-face tag 'notmuch-tag-added)
+           (concat "📋" tag))
+          (".*" (notmuch-apply-face tag 'notmuch-tag-added)
+           (concat "🏷️" tag))))
+
+  ;; These are for the actions that are available after pressing 'k'
+  ;; (`notmuch-tag-jump'). For direct actions, refer to the key bindings below.
+  (setopt notmuch-tagging-keys
+          `((,(kbd "d") +notmuch-mark-trash-tags "🗑️ Mark as trash")
+            (,(kbd "D") +notmuch-mark-delete-tags "💥 Mark for deletion")
+            (,(kbd "f") +notmuch-mark-flag-tags "🚩 Flag as important")
+            (,(kbd "s") +notmuch-mark-spam-tags "🔥 Mark as spam")
+            (,(kbd "T") +notmuch-mark-todo-tags "📋 Mark as todo")
+            (,(kbd "r") ("-unread") "👁️‍🗨️ Mark as read")
+            (,(kbd "u") ("+unread") "🗨️ Mark as unread")))
+
+  ;; Most of the settings here are stylistic. I would not mind having them
+  ;; differently. They are complementary to those germane to the built-in
+  ;; `message.el'.
+  ;;
+  ;; The `notmuch-mua-attachment-regexp' is a neat little helper to prevent me
+  ;; from sending out a message without its stipulated attachment. It can give
+  ;; false positives, as I may write something that is about "emotional
+  ;; attachment", but on the balance I do like being asked for confirmation
+  ;; where needed.
+  (setopt notmuch-mua-compose-in 'current-window
+          notmuch-mua-hidden-headers nil
+          notmuch-address-command 'internal
+          notmuch-address-use-company nil
+          notmuch-always-prompt-for-sender t
+          notmuch-mua-cite-function 'message-cite-original-without-signature
+          notmuch-mua-reply-insert-header-p-function 'notmuch-show-reply-insert-header-p-never
+          notmuch-mua-user-agent-function nil
+          notmuch-maildir-use-notmuch-insert t
+          notmuch-crypto-process-mime t
+          notmuch-crypto-get-keys-asynchronously t
+          notmuch-mua-attachment-regexp  ; see `notmuch-mua-send-hook'
+          (concat "\\b\\(attache\?ment\\|attached\\|attach\\)\\b"))
+
+  (with-eval-after-load 'message
+    (defun +notmuch-message-tab ()
+      "Override for `message-tab' to enforce header line check.
+More specifically, perform address completion on a relevant header line,
+because `message-tab' sometimes (not sure when/how) fails to do that and
+instead tries to complete against dictionary entries."
+      (interactive nil message-mode)
+      (cond
+       ((save-excursion
+          (goto-char (line-beginning-position))
+          (looking-at notmuch-address-completion-headers-regexp))
+        (notmuch-address-expand-name)
+        ;; Completion was performed; nothing else to do.
+        nil)
+       (message-tab-body-function (funcall message-tab-body-function))
+       (t (funcall (or (lookup-key text-mode-map "\t")
+                       (lookup-key global-map "\t")
+                       'indent-relative)))))
+
+    (advice-add #'message-tab :override #'+notmuch-message-tab))
+
+  ;; Some simple tweaks here to get the presentation I like while reading
+  ;; messages. Everything here is valuable to me, though note the "wash"
+  ;; parts. Those pertain to a behavior where long quotes are hidden behind a
+  ;; button. The idea is to hide most of the text and reveal it on demand. I
+  ;; never want that: if there is a long section of text there, I need to see it.
+  ;;
+  ;; Nothe that the presentation of HTML messages is affected by the state of
+  ;; the built-in Simple HTML Renderer (`shr'). Concretely, there is the
+  ;; `shr-use-colors' option, which I disable because I do not want hardcoded
+  ;; values to mess up my theme. As such, newsletters, receipts, etc., which are
+  ;; usually rendered on a white background will be dark while using a dark
+  ;; theme. This is considerably nicer.
+  (setopt notmuch-show-relative-dates t
+          notmuch-show-all-multipart/alternative-parts nil
+          notmuch-show-indent-messages-width 0
+          notmuch-show-indent-multipart nil
+          notmuch-show-part-button-default-action 'notmuch-show-view-part
+          notmuch-show-text/html-blocked-images "." ; block everything
+          notmuch-wash-wrap-lines-length 120
+          notmuch-unthreaded-show-out nil
+          notmuch-message-headers '("To" "Cc" "Subject" "Date")
+          notmuch-message-headers-visible t)
+
+  (let ((count most-positive-fixnum)) ; I don't like the buttonisation of long quotes
+    (setq notmuch-wash-citation-lines-prefix count
+          notmuch-wash-citation-lines-suffix count))
+
+  ;; Here I set up the following:
+  ;;
+  ;; - Remind me when I am mentioning an attachment but do not include one.
+  ;;   This is done by reading the contents of the message in search for the
+  ;;   `notmuch-mua-attachment-regexp'.
+  ;;
+  ;; - Warn me if I forget to include a subject field.
+  ;;
+  ;; - Do not use a `header-line' when showing a message. It adds visual
+  ;;   clutter.
+  ;;
+  ;; - Do not activate `notmuch-hl-line-mode' because I want the generic
+  ;;   `hl-line-mode' to take effect instead. This is because I use the `lin'
+  ;;   package to remap buffer-locally the line highlight to be a bit more
+  ;;   noticeable in major modes where line selection is the main action.
+  ;;
+  ;; - Define key bindings that make sense to me. The most important change here
+  ;;   is the flipped meaning of the `r' and `R' keys, as I want to reply to all
+  ;;   recipients by default. I also define a few useful extra commands to
+  ;;   quickly perform a tagging operation, such as to mark a message for
+  ;;   deletion and remove it from the inbox.
+
+  (add-hook 'notmuch-mua-send-hook #'notmuch-mua-attachment-check) ; also see ; `notmuch-mua-attachment-regexp'
+  (add-hook 'notmuch-mua-send-hook (defun +message-ensure-subject ()
+                                     (unless (or (message-field-value "Subject")
+                                                 (y-or-n-p "No subject. Send?"))
+                                       (user-error "Aborting."))))
+  (add-hook 'notmuch-show-hook (lambda () (setq-local header-line-format nil)))
+  (remove-hook 'notmuch-show-hook #'notmuch-show-turn-on-visual-line-mode)
+  (remove-hook 'notmuch-search-hook #'notmuch-hl-line-mode)
+
+  (defmacro +notmuch-search-tag-thread (name tags)
+    "Produce NAME function parsing TAGS."
+    (declare (indent defun))
+    `(defun ,name (&optional untag beg end)
+      ,(format
+        "Mark with `%s' the currently selected thread.
+
+Operate on each message in the currently selected thread. With optional BEG and
+END as points delimiting a region that encompasses multiple threads, operate on
+all those messages instead.
+
+With optional prefix argument (\\[universal-argument]) as UNTAG, reverse the
+application of the tags.
+
+This function advances to the next thread when finished."
+        tags)
+      (interactive (cons current-prefix-arg (notmuch-interactive-region)))
+      (when ,tags
+       (notmuch-search-tag
+        (notmuch-tag-change-list ,tags untag) beg end))
+      (when (eq beg end)
+       (notmuch-search-next-thread))))
+
+  (+notmuch-search-tag-thread +notmuch-search-delete-thread
+    +notmuch-mark-delete-tags)
+
+  (+notmuch-search-tag-thread +notmuch-search-trash-thread
+    +notmuch-mark-trash-tags)
+
+  (+notmuch-search-tag-thread +notmuch-search-flag-thread
+    +notmuch-mark-flag-tags)
+
+  (+notmuch-search-tag-thread +notmuch-search-spam-thread
+    +notmuch-mark-spam-tags)
+
+  (defmacro +notmuch-show-tag-message (name tags)
+    "Produce NAME function parsing TAGS."
+    (declare (indent defun))
+    `(defun ,name (&optional untag)
+      ,(format
+        "Apply `%s' to message.
+
+With optional prefix argument (\\[universal-argument]) as UNTAG,
+reverse the application of the tags."
+        tags)
+      (interactive "P")
+      (when ,tags
+       (apply 'notmuch-show-tag-message
+        (notmuch-tag-change-list ,tags untag)))))
+
+  (+notmuch-show-tag-message +notmuch-show-delete-message
+    +notmuch-mark-delete-tags)
+
+  (+notmuch-show-tag-message +notmuch-show-trash-message
+    +notmuch-mark-trash-tags)
+
+  (+notmuch-show-tag-message +notmuch-show-flag-message
+    +notmuch-mark-flag-tags)
+
+  (+notmuch-show-tag-message +notmuch-show-spam-message
+    +notmuch-mark-spam-tags)
+
+  (defun +notmuch-refresh-buffer (&optional arg)
+    "Run `notmuch-refresh-this-buffer'.
+With optional prefix ARG (\\[universal-argument]) call
+`notmuch-refresh-all-buffers'."
+    (interactive "P")
+    (if arg
+        (notmuch-refresh-all-buffers)
+      (notmuch-refresh-this-buffer)))
+
+  (defun +notmuch-delete-mail ()
+    "Permanently delete mail marked as `+notmuch-delete-mail'.
+Prompt for confirmation before carrying out the operation.
+
+Do not attempt to refresh the index.  This will be done upon the
+next invocation of 'notmuch new'."
+    (interactive)
+    (let* ((del-tag +notmuch-delete-tag)
+           (count
+            (string-to-number
+             (with-temp-buffer
+               (shell-command
+                (format "notmuch count tag:%s" +notmuch-delete-tag) t)
+               (buffer-substring-no-properties (point-min) (1- (point-max))))))
+           (mail (if (> count 1) "mails" "mail")))
+      (unless (> count 0)
+        (user-error "No mail marked as `%s'" del-tag))
+      (when (yes-or-no-p
+             (format "Delete %d %s marked as `%s'?" count mail del-tag))
+        (shell-command
+         (format "notmuch search --output=files --format=text0 tag:%s | xargs -r0 rm" del-tag)
+         t))))
+
+  (defun +notmuch-search-get-from ()
+    "A helper function to find the email address for the given email.
+Assumes `notmuch-search-mode'."
+    (let ((notmuch-addr-sexp
+           (car (notmuch-call-notmuch-sexp "address"
+                                           "--format=sexp"
+                                           "--format-version=1"
+                                           "--output=sender"
+                                           (notmuch-search-find-thread-id)))))
+      (plist-get notmuch-addr-sexp :name-addr)))
+
+  (defun +notmuch-tree-get-from ()
+    "A helper function to find the email address for the given email.
+Assumes `notmuch-tree-mode'."
+    (plist-get (notmuch-tree-get-prop :headers) :From))
+
+  (defun +notmuch-get-from ()
+    "Find the From email address for the email at point."
+    (car (notmuch-clean-address (cond ((eq major-mode 'notmuch-show-mode)
+                                       (notmuch-show-get-from))
+                                      ((eq major-mode 'notmuch-tree-mode)
+                                       (+notmuch-tree-get-from))
+                                      ((eq major-mode 'notmuch-search-mode)
+                                       (+notmuch-search-get-from))
+                                      (t nil)))))
+
+  (defun +notmuch-filter-by-from ()
+    "Filter the current search view to show all emails sent from the sender of
+the current thread."
+    (interactive)
+    (notmuch-search-filter (concat "from:" (+notmuch-get-from))))
+
+  (defun +notmuch-search-by-from (&optional no-display)
+    "Show all emails sent from the sender of the current thread.
+NO-DISPLAY is sent forward to `notmuch-search'."
+    (interactive)
+    (notmuch-search (concat "from:" (+notmuch-get-from))
+                    notmuch-search-oldest-first
+                    nil
+                    nil
+                    no-display))
+
+  (bind-keys :map ctl-x-map
+             ("m" . notmuch-mua-new-mail) ; orig. `compose-mail'
+             :map notmuch-hello-mode-map
+             ("n" . widget-forward)
+             ("p" . widget-backward)
+             :map notmuch-search-mode-map
+             ;; I normally don't use the tree view, otherwise check
+             ;; `notmuch-tree-mode-map'
+             ("d" . +notmuch-search-trash-thread)
+             ("D" . +notmuch-search-delete-thread)
+             ("F" . +notmuch-search-flag-thread)
+             ("g" . +notmuch-refresh-buffer)
+             ("L" . +notmuch-filter-by-from)
+             ("r" . notmuch-search-reply-to-thread) ; easier to reply to all by default
+             ("R" . notmuch-search-reply-to-thread-sender)
+             ("S" . +notmuch-search-spam-thread)
+             ("/" . notmuch-search-filter) ; alias for "l"
+             (";" . +notmuch-search-by-from)
+             ("S-SPC" . notmuch-search-scroll-down)
+             :map notmuch-show-mode-map
+             ("SPC" . notmuch-show-advance)
+             ("S-SPC" . notmuch-show-rewind)
+             ("d" . +notmuch-show-trash-message)
+             ("D" . +notmuch-show-delete-message)
+             ("F" . +notmuch-show-flag-message)
+             ("r" . notmuch-show-reply) ; easier to reply to all by default
+             ("R" . notmuch-show-reply-sender)
+             ("S" . +notmuch-show-spam-message)))
+
 ;;;;;;;;;;;;
 ;;;; ai ;;;;
 
