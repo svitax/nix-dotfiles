@@ -5,11 +5,17 @@
   flake.modules.nixos.mail =
     { pkgs, ... }:
     {
-      environment.systemPackages = [ pkgs.isync ];
+      environment.systemPackages = with pkgs; [
+        isync
+        msmtp
+      ];
 
       home-manager.sharedModules = [
         {
-          home.file.".mbsyncrc".source = ./mbsync/.gmail-mbsyncrc;
+          home.file = {
+            ".mbsyncrc".source = ./mbsync/.gmail-mbsyncrc;
+            ".config/msmtp/config".source = ./msmtp/gmail-config;
+          };
         }
       ];
 
