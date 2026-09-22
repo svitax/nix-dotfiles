@@ -21,6 +21,7 @@
         fonts
         gnupg
         pass
+        mail
         stevenblack
         dictd
         ollama

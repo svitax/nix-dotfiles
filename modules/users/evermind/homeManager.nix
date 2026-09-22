@@ -17,7 +17,6 @@ in
         starship
         zoxide
         timewarrior
-        mail
         # Editors
         emacs-nixos
         # Desktop
