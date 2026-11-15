@@ -6,8 +6,12 @@
     homebrew = {
       enable = true;
       enableBashIntegration = true;
+      taps = [
+        "penso/tap"
+      ];
       casks = [
-        "ghostty"
+        "penso/tap/herdr-gpui"
+        "zotero"
       ];
     };
   };
