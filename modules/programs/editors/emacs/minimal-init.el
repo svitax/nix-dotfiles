@@ -85,10 +85,12 @@
   ;; A macOS GUI Emacs is launched by the window server rather than from a login
   ;; shell, so it does not inherit the shell's environment -- most importantly
   ;; `PATH'. This package runs the shell once at startup and copies the
-  ;; resulting environment into Emacs. It is only needed for the GUI build on
-  ;; macOS; terminal Emacs and Emacs on Linux already inherit the shell
-  ;; environment.
-  (when (memq window-system '(mac ns))
+  ;; resulting environment into Emacs. It is needed on macOS whenever Emacs
+  ;; was not started from a shell: the GUI app, and the daemon, which launchd
+  ;; starts with only the system `PATH'. Terminal Emacs and Emacs on Linux
+  ;; already inherit the shell environment.
+  (when (and (eq system-type 'darwin)
+             (or (daemonp) (memq window-system '(mac ns))))
     (setopt exec-path-from-shell-shell-name +darwin-bash)
     (exec-path-from-shell-initialize)))
 
