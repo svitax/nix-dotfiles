@@ -3,10 +3,10 @@
   ...
 }:
 let
-  packagesDir = inputs.self + /packages;
+  packagesDir = ../../../packages;
   entries = builtins.readDir packagesDir;
 
-  emacsPackagesDir = inputs.self + /packages/emacs-packages;
+  emacsPackagesDir = ../../../packages/emacs-packages;
   emacsEntries = builtins.readDir emacsPackagesDir;
 in
 {

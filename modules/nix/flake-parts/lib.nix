@@ -21,7 +21,7 @@
           inputs.self.modules.darwin.${name}
           {
             nixpkgs.hostPlatform = lib.mkDefault system;
-            nixpkgs.overlays = [ inputs.self.overlays.packages ];
+            nixpkgs.overlays = builtins.attrValues inputs.self.overlays;
           }
         ];
       };
@@ -33,7 +33,7 @@
           inputs.self.modules.nixos.${name}
           {
             nixpkgs.hostPlatform = lib.mkDefault system;
-            nixpkgs.overlays = [ inputs.self.overlays.packages ];
+            nixpkgs.overlays = builtins.attrValues inputs.self.overlays;
           }
         ];
       };

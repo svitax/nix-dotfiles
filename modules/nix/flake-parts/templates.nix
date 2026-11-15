@@ -3,5 +3,5 @@
   ...
 }:
 {
-  flake.templates = import (inputs.self + /templates);
+  flake.templates = import ../../../templates;
 }
