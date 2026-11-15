@@ -136,8 +136,6 @@
         substitute ${emacsPkg}/Applications/Emacs.app/Contents/MacOS/.Emacs-wrapped "$app/MacOS/emacs-launcher" \
           --replace-fail "exec $base/MacOS/Emacs" 'exec "''${0%/*}/Emacs"'
         chmod +x "$app/MacOS/emacs-launcher"
-        mkdir "$app/MacOS/bin"
-        ln -s ${emacsPkg}/bin/emacsclient "$app/MacOS/bin/emacsclient"
         cp ${emacsIcon} "$app/Resources/Emacs.icns"
         cp ${emacsIconAssets} "$app/Resources/Assets.car"
         # plutil and codesign come from macOS, so this builds only with the Nix

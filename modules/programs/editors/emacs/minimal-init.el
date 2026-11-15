@@ -95,34 +95,11 @@
 (use-package ns-win
   :no-require
   :config
-  ;; On macOS the daemon runs from the Emacs.app pinned in the Dock, so its
-  ;; frames group under that icon. Clicking the icon while no frame is open
-  ;; sends `ns-new-frame' (from a local patch). Its default, `make-frame',
-  ;; would make a frame that belongs to no client, and `C-x C-c' in such a
-  ;; frame stops the daemon. Asking emacsclient for the frame instead makes
-  ;; `C-x C-c' close only that frame. The daemon starts without the shell's
-  ;; PATH, so emacsclient comes from the app bundle, which ships it in
-  ;; Contents/MacOS/bin like upstream Emacs.app. The bundle is found from the
-  ;; running binary, because Nix's package wrapper points
-  ;; `invocation-directory' at a different Emacs.app in the store.
   (when (and (eq system-type 'darwin) (daemonp))
     (defun +ns-new-client-frame ()
-      "Open a frame on this daemon through emacsclient."
       (interactive)
-      (call-process (expand-file-name
-                     "bin/emacsclient"
-                     (file-name-directory (car command-line-args)))
-                    nil 0 nil "-c" "-n"))
+      (call-process "emacsclient" nil 0 nil "-c" "-n"))
 
-    ;; macOS only routes a Dock click to an app it has registered, and Emacs
-    ;; registers when it makes its first GUI frame. Without this, the first
-    ;; click after login would start a second Emacs next to the daemon. The
-    ;; frame is never shown.
-    ;;
-    ;; With no frame open, the Dock click is read on the daemon's initial
-    ;; terminal, which has no `system-key-alist' to name macOS events. Copy the
-    ;; GUI terminal's table so the click arrives as `ns-new-frame'. It must be
-    ;; set before the first click, because Emacs caches the decoded name.
     (let* ((initial (selected-frame))
            (frame (make-frame '((window-system . ns) (visibility . nil))))
            (names (with-selected-frame frame system-key-alist)))
