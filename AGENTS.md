@@ -263,7 +263,6 @@ modules/
   system/                 ← OS infrastructure
 packages/                 ← custom derivations (callPackage'd via overlay)
 templates/                ← nix flake init templates
-docs/                     ← design notes and the TODO list
 ```
 
 A cross-platform module registers multiple `flake.modules.*` entries from a
