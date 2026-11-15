@@ -18,6 +18,11 @@ code as the drift and raise it before you copy it.
 - A private flake imports this whole module tree. Refer to files by relative
   path, never `inputs.self + /path`, which resolves to the importing flake, and
   don't rename a module without checking the private flake.
+- Before you package anything (a program or an Emacs package),
+  read two or three existing derivations in `packages/` and copy their form.
+  Read `modules/nix/flake-parts/overlays.nix` to see how each subdirectory is
+  exposed. Never conclude a package is missing until you have checked
+  `packages/` as well as nixpkgs and emacs-overlay.
 
 # The Dendritic Pattern with Flake Parts
 
@@ -356,4 +361,6 @@ option — you'd just have more boilerplate.
   derivations in `packages/` and non-Nix config files next to the module that
   uses them.
 - A new entry in `packages/` becomes `pkgs.<name>` automatically through the
-  overlay. Don't add it to an import list.
+  overlay. Don't add it to an import list. Emacs packages are the exception:
+  an entry in `packages/emacs-packages/` becomes `epkgs.<name>` inside
+  `emacsPackagesFor`, not a top-level `pkgs.<name>`.
