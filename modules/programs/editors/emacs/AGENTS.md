@@ -111,6 +111,8 @@ than having deferral introduced as a side effect of a keyword.
   context. The explanatory comments are a first-class part of the
   configuration, not decoration: they carry the reasoning, so they are kept
   and kept accurate, never dropped or hollowed out.
+- **Run `/pstack:no-comments` on every change that adds or edits comments**,
+  before you call the change done.
 - Keep a **single configuration that works across platforms**, gating the few
   genuine platform differences with explicit platform predicates rather than
   divergent configs. The concrete predicates today are `system-type` at runtime
