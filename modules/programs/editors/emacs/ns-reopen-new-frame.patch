@@ -1,0 +1,28 @@
+--- a/src/nsterm.m
++++ b/src/nsterm.m
+@@ -6701,6 +6701,25 @@
+ }
+ 
+ 
++/* Clicking the Dock icon of a running Emacs that has no frames, such as
++   a daemon whose last client frame was closed, should open a frame the
++   way other macOS apps open a window.  Minimized frames still get the
++   default behavior of being restored.  */
++- (BOOL)applicationShouldHandleReopen: (NSApplication *)sender
++                    hasVisibleWindows: (BOOL)flag
++{
++  NSTRACE ("[EmacsApp applicationShouldHandleReopen:hasVisibleWindows:]");
++
++  if (flag)
++    return YES;
++  for (NSWindow *win in [NSApp windows])
++    if ([win isMiniaturized])
++      return YES;
++  [self newFrame: sender];
++  return NO;
++}
++
++
+ /* TODO: these may help w/IO switching between terminal and NSApp.  */
+ - (void)applicationWillBecomeActive: (NSNotification *)notification
+ {
