@@ -1,3 +1,17 @@
+# AGENTS.md
+
+This repo is a Nix flake that configures personal machines with nix-darwin,
+NixOS, and home-manager. It follows the dendritic pattern described below.
+The pattern is the intended design. When code disagrees with it, treat the
+code as the drift and raise it before you copy it.
+
+## Rules
+
+- Do not switch a running system (`nh darwin switch`, `nh os switch`, or the
+  `make` targets that wrap them) without the user's approval.
+- Before you change the Emacs configuration, read
+  `modules/programs/editors/emacs/AGENTS.md`.
+
 # The Dendritic Pattern with Flake Parts
 
 Reference: https://github.com/Doc-Steve/dendritic-design-with-flake-parts
@@ -68,8 +82,9 @@ This registers a home-manager module named "git" at
 | `flake.modules.nixos.<name>` | NixOS system modules | `nixosSystem { modules = [...] }` |
 | `flake.modules.homeManager.<name>` | home-manager modules | `home-manager.users.<name>.imports = [...]` |
 
-These are custom flake-level options defined in a `lib.nix` helper. They're just
-attrsets — flake-parts doesn't enforce the separation, it's convention.
+These are custom flake-level options defined in a `lib.nix` helper, typed as
+`deferredModule` so any number of files can contribute to them. flake-parts
+doesn't enforce the separation between them, it's convention.
 
 ## The lib.nix Helper
 
@@ -83,6 +98,11 @@ module by name and build the system configuration:
   options.flake.lib = lib.mkOption {
     type = lib.types.attrsOf lib.types.unspecified;
     default = {};
+  };
+
+  options.flake.modules = lib.mkOption {
+    type = lib.types.lazyAttrsOf (lib.types.lazyAttrsOf lib.types.deferredModule);
+    default = { };
   };
 
   config.flake.lib = {
@@ -139,6 +159,9 @@ Each host has a directory with (typically) two files:
 The host module imports other `flake.modules.darwin.*` entries as features.
 This is the composition point — the host picks what it wants.
 
+A host may also have a `users/<name>.nix` file for overrides that apply to that
+user only on that host.
+
 ## How a User is Defined
 
 **configuration.nix** — system-level user account + HM wiring:
@@ -192,6 +215,9 @@ imports = with inputs.self.modules.homeManager; [ emacs git ];
 No `mkEnableOption`, no `mkIf cfg.enable`. Each module is a raw config block.
 The composition happens at the import site.
 
+`lib.mkIf` on a platform predicate is fine. The rule forbids toggling a feature
+on or off, not branching on platform.
+
 ## When a Module Needs to Work on Multiple Platforms
 
 Define the shared config once, register it for both:
@@ -237,6 +263,7 @@ modules/
   system/                 ← OS infrastructure (boot, fonts, homebrew)
 packages/                 ← custom derivations (callPackage'd via overlay)
 templates/                ← nix flake init templates
+docs/                     ← design notes and the TODO list
 ```
 
 Cross-platform modules (nix-settings, home-manager, xfce system+user prefs)
@@ -305,3 +332,14 @@ It's about **features as composable, self-registering units** and
 **hosts as pure composition points**. The libraries just make it ergonomic.
 You could implement the same pattern with manual imports and a custom module
 option — you'd just have more boilerplate.
+
+## Gotchas
+
+- The flake only sees files git tracks. Run `git add` on a new file before you
+  build, or evaluation ignores it.
+- import-tree imports every `.nix` file under `modules/` as a flake-parts
+  module. A derivation or plain Nix file placed there breaks evaluation. Put
+  derivations in `packages/` and non-Nix config files next to the module that
+  uses them.
+- A new entry in `packages/` becomes `pkgs.<name>` automatically through the
+  overlay. Don't add it to an import list.
