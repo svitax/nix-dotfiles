@@ -9,6 +9,10 @@ code as the drift and raise it before you copy it.
 
 - Do not switch a running system (`nh darwin switch`, `nh os switch`, or the
   `make` targets that wrap them) without the user's approval.
+- To check a change without switching, build it: `make os-build` for NixOS,
+  `make darwin-build` for darwin.
+- `nh` and the commit-message hook come from the dev shell. direnv loads it
+  through `.envrc`; without direnv, run `nix develop -c make os-build`.
 - Before you change the Emacs configuration, read
   `modules/programs/editors/emacs/AGENTS.md`.
 - A private flake imports this whole module tree. Refer to files by relative
@@ -113,7 +117,11 @@ module by name and build the system configuration:
       ${name} = inputs.nix-darwin.lib.darwinSystem {
         modules = [
           inputs.self.modules.darwin.${name}
-          { nixpkgs.hostPlatform = lib.mkDefault system; }
+          {
+            nixpkgs.hostPlatform = lib.mkDefault system;
+            # Makes each entry in packages/ available as pkgs.<name>.
+            nixpkgs.overlays = builtins.attrValues inputs.self.overlays;
+          }
         ];
       };
     };
@@ -121,7 +129,11 @@ module by name and build the system configuration:
       ${name} = inputs.nixpkgs.lib.nixosSystem {
         modules = [
           inputs.self.modules.nixos.${name}
-          { nixpkgs.hostPlatform = lib.mkDefault system; }
+          {
+            nixpkgs.hostPlatform = lib.mkDefault system;
+            # Makes each entry in packages/ available as pkgs.<name>.
+            nixpkgs.overlays = builtins.attrValues inputs.self.overlays;
+          }
         ];
       };
     };
