@@ -40,7 +40,5 @@ in
       home.packages = with pkgs; [
         runelite
       ];
-
-      programs.home-manager.enable = true;
     };
 }

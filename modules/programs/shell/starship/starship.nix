@@ -7,7 +7,6 @@
     {
       programs.starship = {
         enable = true;
-        enableBashIntegration = true;
         settings = {
           character = {
             success_symbol = "[>](bold green)";
