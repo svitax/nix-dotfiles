@@ -1983,3 +1983,7 @@ NO-DISPLAY is sent forward to `notmuch-search'."
 
   (bind-keys :map agent-shell-mode-map
              ("C-c C-l" . agent-shell-clear-buffer)))
+
+(use-package mcp-server
+  :config
+  (mcp-server-start-unix))

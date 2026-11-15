@@ -112,6 +112,7 @@
           agent-shell-macext
           agent-shell-ediff
           claude-code-ide
+          mcp-server
           exec-path-from-shell
         ]
       );
@@ -155,6 +156,11 @@
         emacsCli
         emacsApp
         pkgs.coreutils-prefixed
+        (pkgs.writeShellApplication {
+          name = "emacs-mcp-bridge";
+          runtimeInputs = [ pkgs.socat ];
+          text = ''exec socat - "UNIX-CONNECT:$HOME/.emacs.d/emacs-mcp-server.sock"'';
+        })
       ];
 
       home.file.".emacs.d/init.el".source = ./minimal-init.el;
