@@ -85,6 +85,7 @@
             saveplace-pdf-view
             nov
             denote
+            denote-org
             consult-denote
             biblio
             citar
@@ -94,6 +95,7 @@
             notmuch
             consult-notmuch
             ol-notmuch
+            slack
             shr-tag-pre-highlight
             elpher
             gptel

@@ -1272,7 +1272,8 @@ produces dates with a fixed length."
           ;; have the keywords you need.
           denote-infer-keywords nil
           denote-sort-keywords t
-          denote-known-keywords '("reference" "atlas" "literature" "evergreen")
+          denote-known-keywords '("reference" "atlas" "fleeting" "literature"
+                                  "evergreen")
           denote-org-store-link-to-heading 'id)
 
   ;; Highlight Denote file names in Dired buffers.
@@ -1308,8 +1309,52 @@ produces dates with a fixed length."
              ("C-c n n" . denote)
              ("C-c n r" . denote-rename-file)))
 
+(use-package denote-org
+  :config
+  ;; Denote core already makes `org-store-link' link to the heading at point
+  ;; (see `denote-org-store-link-to-heading'). `denote-org' adds the other
+  ;; direction: pick a note, then pick one of its headings, and insert a link to
+  ;; it without visiting the note first.
+  (bind-keys :map org-mode-map
+             ("C-c n h" . denote-org-link-to-heading)))
+
 ;;;;;;;;;;;;;;;;;;;;;;
 ;;;; bibliography ;;;;
+
+(use-package citar
+  :config
+  (add-hook 'org-mode-hook #'citar-capf-setup)
+
+  ;; Configure the formatting for the sections in the completing-read UI.
+  (setopt citar-templates
+          '((main . "${author editor:30%sn}    ${date year issued:4}    ${title:80}")
+            (suffix . "${=key= id:15}")
+            (preview . "${author editor} (${year issued date}) ${title}, ${journal journaltitle publisher container-title collection-title}.\n")
+            (note . "#+title: Notes on ${author editor}, ${title}")))
+
+
+  (setopt citar-select-multiple nil
+          org-cite-global-bibliography
+          (list (expand-file-name "references.bib" +zettelkasten-directory))
+          org-cite-insert-processor 'citar
+          org-cite-follow-processor 'citar
+          org-cite-activate-processor 'citar
+          citar-bibliography org-cite-global-bibliography
+          citar-library-paths
+          (list (expand-file-name "references/" +zettelkasten-directory))
+          citar-notes-paths (list +zettelkasten-directory))
+
+  (bind-keys :map global-map
+             ("C-c b o" . citar-open)
+             :map org-mode-map
+             ("C-c b i" . org-cite-insert)))
+
+(use-package citar-denote
+  :config
+  ;; Notes attached to a citekey are the literature notes of my workflow, so
+  ;; they get that keyword instead of the default "bib".
+  (setopt citar-denote-keyword "literature")
+  (citar-denote-mode))
 
 ;;;;;;;;;;;;;;;
 ;;;; email ;;;;
@@ -1886,6 +1931,12 @@ NO-DISPLAY is sent forward to `notmuch-search'."
              ("r" . notmuch-show-reply) ; easier to reply to all by default
              ("R" . notmuch-show-reply-sender)
              ("S" . +notmuch-show-spam-message)))
+
+(use-package slack
+  :init
+  (setopt slack-buffer-emojify t
+          slack-log-level 'warn
+          slack-prefer-current-team t))
 
 ;;;;;;;;;;;;
 ;;;; ai ;;;;
