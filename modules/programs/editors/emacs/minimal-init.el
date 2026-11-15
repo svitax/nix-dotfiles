@@ -37,6 +37,11 @@
 ;;;;;;;;;;;;
 ;;;; ui ;;;;
 
+(use-package emacs
+  :no-require
+  :config
+  (set-face-attribute 'default nil :height 160))
+
 (use-package whitespace
   :config
   ;; Emacs has very comprehensive whitespace rendering capabilities. I do not
