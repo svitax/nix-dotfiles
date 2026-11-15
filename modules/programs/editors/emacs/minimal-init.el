@@ -170,6 +170,13 @@
   ;; Dired, which requires it.
   (setopt dired-listing-switches "-AGFhlv"))
 
+(use-package tramp
+  :no-require
+  :config
+  (with-eval-after-load 'tramp-sh
+    (unless (fboundp 'tramp-ssh-controlmaster-options)
+      (defalias 'tramp-ssh-controlmaster-options #'tramp-ssh-or-plink-options))))
+
 ;;;;;;;;;;;;;;;;;;;;
 ;;;; completion ;;;;
 
