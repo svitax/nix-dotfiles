@@ -16,11 +16,8 @@
           frame-inhibit-implied-resize t
           frame-title-format '("%b")
           ring-bell-function 'ignore
-          use-file-dialog nil
           inhibit-startup-screen t
-          inhibit-startup-echo-area-message user-login-name
-          initial-buffer-choice t
-          initial-major-mode 'lisp-interaction-mode)
+          initial-buffer-choice t)
 
   ;; I do not use these graphical elements by default.
   (scroll-bar-mode -1)
@@ -31,6 +28,7 @@
 ;;;; themes ;;;;
 
 (use-package modus-themes
+  :no-require
   :init
   (load-theme 'modus-vivendi t))
 
