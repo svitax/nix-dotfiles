@@ -1393,6 +1393,10 @@ produces dates with a fixed length."
 
 (setopt user-full-name "Igor Santos")
 
+;; Addresses and accounts stay out of this public file. A private flake
+;; installs them as local.el, loaded here so `notmuch' sees the address.
+(load (locate-user-emacs-file "local.el") t)
+
 (use-package message
   :config
   ;; Across all Emacs mail clients that I have used (`gnus', `mu4e', and

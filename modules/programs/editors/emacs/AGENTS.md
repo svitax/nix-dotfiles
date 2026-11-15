@@ -47,7 +47,9 @@ setting should trace to an actual need.
 ## Structure
 
 - Keep the configuration in a **single `init.el`** rather than splitting it
-  across many files.
+  across many files. The one exception is `local.el`, which `init.el` loads
+  if present: it holds addresses and accounts, and a private flake
+  installs it, so this public repo never names them.
 - The **unit of organization is the `use-package` form**: one per feature,
   whether built-in or external. Built-in features are declared with the same
   form using its no-load option — `:no-require` today — so they read the same
