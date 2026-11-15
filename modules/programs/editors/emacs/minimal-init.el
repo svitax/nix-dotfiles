@@ -178,6 +178,28 @@
 
   (global-auto-revert-mode))
 
+(use-package ls-lisp
+  :config
+  ;; Dired gets its listing from `insert-directory', which normally runs `ls'.
+  ;; The macOS `ls' has no --dired, so Emacs has to guess where each file name
+  ;; starts, and it gets names with a leading space wrong. ls-lisp builds the
+  ;; listing in Lisp instead: no external program, names parse exactly, and
+  ;; directories can come first. With ls-lisp active, TRAMP also builds remote
+  ;; listings this way instead of running the remote `ls'.
+  (setopt ls-lisp-use-insert-directory-program nil
+          ls-lisp-dirs-first t
+          ;; ISO dates, so every listing has the same width and sorts by eye.
+          ls-lisp-use-localized-time-format t
+          ls-lisp-format-time-list '("%Y-%m-%d %H:%M" "%Y-%m-%d %H:%M")))
+
+(use-package dired
+  :config
+  ;; -A hides "." and "..", -G hides the group column, -F marks directories
+  ;; with "/", -h prints human-readable sizes, and -v sorts file2 before
+  ;; file10. ls-lisp always gives the long format, so -l is only there for
+  ;; Dired, which requires it.
+  (setopt dired-listing-switches "-AGFhlv"))
+
 ;;;;;;;;;;;;;;;;;;;;
 ;;;; completion ;;;;
 
