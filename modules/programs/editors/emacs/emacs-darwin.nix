@@ -15,9 +15,6 @@
       ...
     }:
     let
-      # macOS 26 draws an app whose icon is only an .icns file shrunk inside a
-      # gray square. An Assets.car with a matching CFBundleIconName avoids that,
-      # and liquid-glass is one of the few Emacs icons drawn for it.
       liquidGlassIcon =
         file: hash:
         pkgs.fetchurl {
@@ -119,13 +116,6 @@
         ]
       );
 
-      # The Dock groups windows under the app bundle that holds the running
-      # binary. The emacsWithPackages Emacs.app is a wrapper that execs a binary
-      # in another store path, so its frames would never group under a pinned
-      # icon. This bundle carries the real binary, and a launcher script next to
-      # it sets up the package load path the way the wrapper does. The binary
-      # keeps the name Emacs because it finds its dump and preloaded native code
-      # by that name.
       emacsApp = pkgs.runCommand "emacs-app-${myEmacs.version}" { } ''
         base=${myEmacs}/Applications/Emacs.app/Contents
         app="$out/Applications/Emacs.app/Contents"
@@ -138,15 +128,11 @@
         chmod +x "$app/MacOS/emacs-launcher"
         cp ${emacsIcon} "$app/Resources/Emacs.icns"
         cp ${emacsIconAssets} "$app/Resources/Assets.car"
-        # plutil and codesign come from macOS, so this builds only with the Nix
-        # sandbox off (the darwin default).
         /usr/bin/plutil -replace CFBundleExecutable -string emacs-launcher "$app/Info.plist"
         /usr/bin/plutil -replace CFBundleIconName -string Emacs "$app/Info.plist"
         /usr/bin/codesign --force --sign - "$out/Applications/Emacs.app"
       '';
 
-      # The CLI tools without the wrapper Emacs.app, so emacsApp is the only
-      # Emacs in Home Manager Apps.
       emacsCli = pkgs.symlinkJoin {
         name = "emacs-cli-${myEmacs.version}";
         paths = [ emacsPkg ];
@@ -160,8 +146,6 @@
         package = emacsPkg;
       };
 
-      # Run the daemon from the copy of emacsApp in Home Manager Apps, the
-      # bundle you pin in the Dock, so its frames group under that icon.
       launchd.agents.emacs.config.ProgramArguments = lib.mkForce [
         "${config.home.homeDirectory}/${config.targets.darwin.copyApps.directory}/Emacs.app/Contents/MacOS/emacs-launcher"
         "--fg-daemon"
