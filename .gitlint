@@ -1,0 +1,11 @@
+[general]
+ignore=body-is-missing,body-min-length
+
+[title-max-length]
+line-length=80
+
+[title-match-regex]
+regex=^[a-z0-9][a-z0-9./+-]*: \S
+
+[body-match-regex]
+regex=\A\Z
