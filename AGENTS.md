@@ -11,6 +11,9 @@ code as the drift and raise it before you copy it.
   `make` targets that wrap them) without the user's approval.
 - Before you change the Emacs configuration, read
   `modules/programs/editors/emacs/AGENTS.md`.
+- A private flake imports this whole module tree. Refer to files by relative
+  path, never `inputs.self + /path`, which resolves to the importing flake, and
+  don't rename a module without checking the private flake.
 
 # The Dendritic Pattern with Flake Parts
 
