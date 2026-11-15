@@ -1,16 +1,10 @@
 {
-  inputs,
   ...
 }:
 {
   flake.modules.homeManager.emacs-nixos =
     { pkgs, ... }:
     {
-      nixpkgs.overlays = [
-        inputs.emacs-overlay.overlay
-        inputs.emacs-overlay.overlays.package
-      ];
-
       home.packages = with pkgs; [
         unzip
         single-file-cli

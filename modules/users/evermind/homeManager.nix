@@ -42,6 +42,5 @@ in
       ];
 
       programs.home-manager.enable = true;
-      nixpkgs.config.allowUnfreePredicate = _: true;
     };
 }

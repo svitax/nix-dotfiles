@@ -1,20 +1,9 @@
 {
-  lib,
   ...
 }:
 {
   flake.modules.homeManager.starship =
     { ... }:
-    let
-      promptOrder = [
-        "nix_shell"
-        "username"
-        "hostname"
-        "directory"
-        "character"
-      ];
-      promptFormat = lib.concatStrings (map (s: "\$\${s}") promptOrder);
-    in
     {
       programs.starship = {
         enable = true;
@@ -25,10 +14,10 @@
             error_symbol = "[>](bold red)";
           };
           add_newline = false;
-          format = promptFormat;
+          format = "$nix_shell$username$hostname$directory$character";
           right_format = "";
           nix_shell = {
-            symbol = "\u2744";
+            symbol = "❄";
             format = "[$symbol($name )]($style)";
           };
         };

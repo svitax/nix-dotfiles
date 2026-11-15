@@ -102,7 +102,6 @@
       environment.systemPackages = with pkgs; [ home-manager ];
 
       services.openssh.enable = true;
-      programs.ssh.startAgent = true;
 
       system.stateVersion = "24.11";
     };
