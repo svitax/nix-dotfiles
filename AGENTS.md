@@ -250,24 +250,24 @@ modules/
   hosts/<name>/           ← one dir per machine (composition points)
   users/<name>/           ← one dir per user identity
   programs/               ← user-facing programs
-    shell/                  CLI tools (bash, git, direnv, starship, etc.)
-    editors/                emacs
-    browsers/               qutebrowser, librewolf, chromium
-    media/                  mpv, yt-dlp
-    terminal/               ghostty
-    apps/                   misc GUI apps (anki, discord)
-    documentation/          info, man
-  services/               ← background services (kanata, ollama, dropbox, etc.)
-  desktop/                ← desktop environments (xfce, kde)
-  security/               ← gnupg, pass
-  system/                 ← OS infrastructure (boot, fonts, homebrew)
+    shell/                  CLI tools
+    editors/
+    browsers/
+    media/
+    terminal/
+    apps/                   misc GUI apps
+    documentation/
+  services/               ← background services
+  desktop/                ← desktop environments
+  security/
+  system/                 ← OS infrastructure
 packages/                 ← custom derivations (callPackage'd via overlay)
 templates/                ← nix flake init templates
 docs/                     ← design notes and the TODO list
 ```
 
-Cross-platform modules (nix-settings, home-manager, xfce system+user prefs)
-register multiple `flake.modules.*` entries from a single file.
+A cross-platform module registers multiple `flake.modules.*` entries from a
+single file.
 
 ## How Home-Manager Gets Wired In
 

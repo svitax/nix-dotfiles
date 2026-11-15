@@ -24,9 +24,6 @@ Merge `emacs-darwin.nix` and `emacs-nixos.nix` into a single `emacs.nix` that:
   and `nixos-config/init.el` still reference it, and the shared package def at
   `packages/emacs-packages/templ-ts-mode/` is kept for that consumer. Decide
   whether to drop it on nixos too (may not be broken on the nixos emacs).
-- **kanata cleanup:** the `kanata-darwin` flake input is imported by no host but
-  is still referenced by `modules/services/kanata/kanata.nix`. To remove the
-  input, also remove the kanata service module (or keep both for future use).
 
 ## Done (2026-06-16)
 
