@@ -164,6 +164,21 @@
     (unless (fboundp 'tramp-ssh-controlmaster-options)
       (defalias 'tramp-ssh-controlmaster-options #'tramp-ssh-or-plink-options))))
 
+(use-package bookmark
+  :config
+  ;; Bookmarks are compartments that store arbitrary information about a file or
+  ;; buffer. The records are used to recreate that file/buffer inside of
+  ;; Emacs. Put differently, we can easily jump back to a file or directory (or
+  ;; anything that has a bookmark recorder+handler, really). Use the
+  ;; `bookmark-set' command (`C-x r m' by default) to record a bookmark and then
+  ;; visit one of your bookmarks with `bookmark-jump' (`C-x r b' by default).
+  ;;
+  ;; Write changes to the bookmark file as soon as 1 modification is
+  ;; made (addition or deletion). Otherwise Emacs will only save the
+  ;; bookmarks when it closes, which may never happen properly
+  ;; (e.g. power failure).
+  (setopt bookmark-save-flag 1))
+
 ;;;;;;;;;;;;;;;;;;;;
 ;;;; completion ;;;;
 
