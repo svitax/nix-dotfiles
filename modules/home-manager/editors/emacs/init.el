@@ -5645,17 +5645,12 @@ The parameters NAME, ARGS, REST, and STATE are explained in the
   (defun +man-copy-name-as-kill ()
     "Copy name of current man page into the kill ring."
     (interactive nil Man-mode)
-    (when-let ((str
-                (save-excursion
-                  (goto-char (point-min))
-                  (and (looking-at (rx bol )))))))
-    (setq str
-          (if (string-match " " Man-arguments)
-              (let ((args (string-split Man-arguments " ")))
-                (apply #'format "%s(%s)" (reverse args)))
-            Man-arguments))
-    (kill-new str)
-    (message str))
+    (let ((str (if (string-match " " Man-arguments)
+                   (let ((args (string-split Man-arguments " ")))
+                     (apply #'format "%s(%s)" (reverse args)))
+                 Man-arguments)))
+      (kill-new str)
+      (message str)))
 
   ;; Provide a `+man-index' command to quickly navigate to keywords within man
   ;; pages. The index is automatically built when needed. A piece of text is
