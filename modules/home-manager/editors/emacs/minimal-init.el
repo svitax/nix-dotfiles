@@ -48,6 +48,10 @@
   (setq-default whitespace-global-modes '(prog-mode text-mode))
   (global-whitespace-mode))
 
+(use-package faces
+  :config
+  (set-face-attribute 'default nil :height 120))
+
 ;;;;;;;;;;;;;;;
 ;;;; files ;;;;
 
