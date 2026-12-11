@@ -1262,8 +1262,62 @@ produces dates with a fixed length."
 ;;;;;;;;;;;;;;;;;;;;;;
 ;;;; bibliography ;;;;
 
+(use-package citar
+  :config
+  ;; Citar provides a highly configurable `completing-read' front-end
+  ;; to browse and act on bibliographic data. It is a reference
+  ;; manager of sorts because it is the tool I use to access and
+  ;; manage my bibliography. It has support for cross-referenced
+  ;; entries, completion-at-point, bibliographic notes, attachments,
+  ;; navigating to the source bibliography file, and contextual Embark
+  ;; actions. It also integrates with `org-cite', Org mode's citation
+  ;; module.
+
+  (require 'citar-capf)
+  (add-hook 'org-mode-hook #'citar-capf-setup)
+
+  ;; Configure the formatting for the sections in the completing-read UI.
+  (setopt citar-templates
+          '((main . "${author editor:30%sn}    ${date year issued:4}    ${title:80}")
+            (suffix . "${=key= id:15}    ${=type=:15}    ${tags keywords keywords:*}")
+            (preview . "${author editor} (${year issued date}) ${title}, ${journal journaltitle publisher container-title collection-title}.\n")
+            (note . "#+title: Notes on ${author editor}, ${title}")))
+
+  (setopt citar-select-multiple nil
+          org-cite-global-bibliography +bibliography-files
+          org-cite-insert-processor 'citar
+          org-cite-follow-processor 'citar
+          org-cite-activate-processor 'citar
+          citar-bibliography org-cite-global-bibliography
+          citar-library-paths (list (concat (denote-directory) "reference/"))
+          citar-notes-paths (list (denote-directory)))
+
+  (bind-keys :map global-map
+             ("C-x l" . citar-open)
+             :map org-mode-map
+             ("C-c i" . org-cite-insert)))
+
+(use-package citar-denote
+  :config
+  ;; `citar-denote' makes it possible to write notes on BibTeX entries with the
+  ;; help of the `citar' package. These notes have the citation's unique key
+  ;; associated with them in the file's front matter. They also get a
+  ;; configurable keyword in their file name (`citar-denote-keyword'), making it
+  ;; easy to find them in Dired and/or retrieve them with the various Denote
+  ;; methods.
+  (citar-denote-mode)
+
+  (setopt
+   ;; Allow multiple notes per bibliographic entry.
+   citar-open-always-create-notes nil
+   ;; Change the default keyword for bibliographic notes. I'm using these like
+   ;; the literature notes in my zettelkasten.
+   citar-denote-keyword "literature"
+   ;; Use citation key as signature when creating new notes.
+   citar-denote-signature 'citekey))
+
 ;;;;;;;;;;;;;;;
-;;;; email ;;;;
+;;;; Email ;;;;
 
 ;;;;;;;;;;;;
 ;;;; ai ;;;;
