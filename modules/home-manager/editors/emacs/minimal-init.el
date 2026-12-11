@@ -685,6 +685,12 @@ starting from the current directory with `rgrep'."
   ;; UI. No thanks!
   (setopt org-export-backends '(html texinfo md))
   :config
+  ;; This being Emacs, everything is customizable and Org is a good
+  ;; example of this. There are a lot of user options for us to tweak
+  ;; things to our liking.
+  (setopt org-M-RET-may-split-line '((default . nil))
+          org-insert-heading-respect-content t)
+
   ;; One of the many use-cases for Org is to maintain a plain text to-do list. A
   ;; heading that starts with a to-do keyword, such as "TODO", is treated as a
   ;; task and its state is considered not completed.
