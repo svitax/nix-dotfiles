@@ -80,6 +80,7 @@
     # pkgs.hello
     # TODO extract home.packages into modules
     runelite
+    zotero
     remanager
 
     # # It is sometimes useful to fine-tune packages, for example, by applying
