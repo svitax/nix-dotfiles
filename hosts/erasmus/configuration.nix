@@ -150,7 +150,7 @@
   #
   # If you want to use a ssh key pair for authenticating, you can add it to the
   # ssh-agent using the command `ssh-add'.
-  programs.ssh.startAgent = true;
+  # programs.ssh.startAgent = true;
 
   # Open ports in the firewall.
   # networking.firewall.allowedTCPPorts = [ ... ];
