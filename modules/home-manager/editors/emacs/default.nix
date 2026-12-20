@@ -18,8 +18,8 @@ in
 
     package = mkOption {
       type = types.package;
-      default = pkgs.emacs-unstable;
-      defaultText = lib.literalExample "pkgs.emacs-unstable-pgtk";
+      default = pkgs.emacs-pgtk;
+      defaultText = lib.literalExample "pkgs.emacs-pgtk";
       description = "The Emacs derivation to use.";
     };
 
