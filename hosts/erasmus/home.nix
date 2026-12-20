@@ -9,6 +9,10 @@
   ];
 
   modules = {
+    ai = {
+      claude-code.enable = true;
+    };
+
     desktop = {
       applications = {
         anki.enable = true;
