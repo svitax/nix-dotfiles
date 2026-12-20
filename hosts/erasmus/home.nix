@@ -11,6 +11,7 @@
   modules = {
     ai = {
       claude-code.enable = true;
+      mcp.enable = true;
       t3code.enable = true;
     };
 
