@@ -19,6 +19,10 @@ in
       enableMcpIntegration = true;
       settings = {
         theme = "auto";
+        attribution = {
+          commit = "";
+          pr = "";
+        };
         extraKnownMarketplaces.open-pstack.source = {
           source = "github";
           repo = "ericlitman/open-pstack";
