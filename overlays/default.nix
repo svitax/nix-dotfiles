@@ -20,6 +20,17 @@ in
         )
       );
 
+      # Warn when nixpkgs has caught up to or surpassed a local override.
+      warnOutdated =
+        name: pkg:
+        let
+          upstream = prev.${name} or { };
+        in
+        final.lib.warnIf
+          (upstream ? version && pkg ? version && final.lib.versionAtLeast upstream.version pkg.version)
+          "nixpkgs ${name} is at ${upstream.version} (>= local ${pkg.version}); consider removing it from packages/"
+          pkg;
+
       # Add custom packages from packages/emacs-packages to the epkgs set
       emacsPackagesFor =
         emacs:
@@ -38,7 +49,7 @@ in
           )
         );
     in
-    packages // { inherit emacsPackagesFor; };
+    builtins.mapAttrs warnOutdated packages // { inherit emacsPackagesFor; };
 
   # Patches to packages
   # patches = final: prev: {}
