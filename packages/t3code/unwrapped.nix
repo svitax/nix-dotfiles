@@ -5,6 +5,7 @@
   copyDesktopItems,
   electron_44,
   fetchFromGitHub,
+  fetchurl,
   installShellFiles,
   jq,
   lib,
@@ -62,6 +63,15 @@ stdenv.mkDerivation (
       tag = "v${finalAttrs.version}";
       hash = "sha256-S9Rq49GulW3bryT66IfT1wvAtw5zswnT8JvfPwgxazM=";
     };
+
+    # TODO: drop once pingdotgg/t3code#39082 is merged.
+    patches = [
+      (fetchurl {
+        name = "t3code-39082.diff";
+        url = "https://github.com/pingdotgg/t3code/compare/0ce03e7dc714207e4c9fd455e294fc9a2a3a26c6...030bb54fb24bcbcf625897f02653de2c6a1431e6.diff";
+        hash = "sha256-jjis8H/SeEzrNJKP7XEW9Vd5f9bcYJ9Of6cu2EmGj6c=";
+      })
+    ];
 
     nativeBuildInputs = [
       installShellFiles
