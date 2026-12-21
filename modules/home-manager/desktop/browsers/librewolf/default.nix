@@ -51,7 +51,7 @@ in
       };
     };
 
-    home.file."${config.xdg.configHome}/librewolf/librewolf/profiles.ini".text = ''
+    home.file."${config.xdg.configHome}/librewolf/profiles.ini".text = ''
       [Profile0]
       Name=default
       IsRelative=1
@@ -63,7 +63,7 @@ in
       Version=2
     '';
 
-    home.file."${config.xdg.configHome}/librewolf/librewolf/${cfg.profileName}.default/user.js" = {
+    home.file."${config.xdg.configHome}/librewolf/${cfg.profileName}.default/user.js" = {
       source = ./user.js;
     };
   };
