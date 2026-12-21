@@ -10,6 +10,7 @@
 
   modules = {
     ai = {
+      antigravity.enable = true;
       claude-code.enable = true;
       mcp.enable = true;
       t3code.enable = true;
