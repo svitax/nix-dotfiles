@@ -12,6 +12,7 @@
     ai = {
       antigravity.enable = true;
       claude-code.enable = true;
+      codex.enable = true;
       mcp.enable = true;
       t3code.enable = true;
     };
