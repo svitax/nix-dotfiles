@@ -18,8 +18,7 @@ in
 
     package = mkOption {
       type = types.package;
-      default = pkgs.emacs-pgtk;
-      defaultText = lib.literalExample "pkgs.emacs-pgtk";
+      default = pkgs.emacs;
       description = "The Emacs derivation to use.";
     };
 
