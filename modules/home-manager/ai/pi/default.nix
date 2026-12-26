@@ -19,7 +19,7 @@ in
       enable = true;
       settings = {
         defaultProvider = "ocak";
-        defaultModel = "muse-glimmer-1.5-30b";
+        defaultModel = "muse-glimmer-1.5";
         defaultThinkingLevel = "low";
         defaultTools = [
           "+grep"
@@ -27,7 +27,7 @@ in
           "+ls"
         ];
         packages = [ "${pkgs.piPackages.pi-web-access}/lib/node_modules/pi-web-access" ];
-        compaction.modelOverrides."ocak/muse-glimmer-1.5-30b".reserveTokens = 65536;
+        compaction.modelOverrides."ocak/muse-glimmer-1.5".reserveTokens = 65536;
       };
       models.providers.ocak = {
         baseUrl = "http://127.0.0.1:8081/v1";
@@ -35,8 +35,8 @@ in
         apiKey = "local";
         models = [
           {
-            id = "muse-glimmer-1.5-30b";
-            name = "Muse Glimmer 1.5 30B (local)";
+            id = "muse-glimmer-1.5";
+            name = "Muse Glimmer 1.5";
             reasoning = true;
             thinkingLevelMap = {
               off = null;

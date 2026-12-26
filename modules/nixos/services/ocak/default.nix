@@ -15,14 +15,14 @@ let
       path = pkgs.writeText "models-preset.ini" ''
         version = 1
 
-        [muse-glimmer-1.5-30b]
+        [muse-glimmer-1.5]
         temp = 1.0
         top-p = 0.95
         top-k = 64
       '';
     }
     {
-      name = "muse-glimmer-1.5-30b.gguf";
+      name = "muse-glimmer-1.5.gguf";
       path = pkgs.fetchurl {
         url = "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/main/Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf";
         hash = "sha256-5HvZar158ne4anOGm4zc0pI2uKOikpQK/2CM9eqSEzk=";
