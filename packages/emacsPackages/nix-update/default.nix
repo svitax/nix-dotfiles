@@ -1,9 +1,9 @@
 {
   lib,
   pkgs,
-  epkgs,
+  melpaBuild,
 }:
-epkgs.melpaBuild {
+melpaBuild {
   pname = "nix-update";
   version = "20250817.1556";
   src = pkgs.fetchFromGitHub {
@@ -21,7 +21,7 @@ epkgs.melpaBuild {
      :repo "jwiegley/nix-update-el"
      :fetcher github)
   '';
-  packageRequires = with epkgs; [ ];
+  packageRequires = [ ];
   meta = {
     homepage = "https://github.com/jwiegley/nix-update-el";
     license = lib.licenses.gpl2Plus;

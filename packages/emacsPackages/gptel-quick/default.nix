@@ -1,9 +1,10 @@
 {
   lib,
   pkgs,
-  epkgs,
+  melpaBuild,
+  gptel,
 }:
-epkgs.melpaBuild {
+melpaBuild {
   pname = "gptel-quick";
   version = "20251105.1158";
   src = pkgs.fetchFromGitHub {
@@ -17,7 +18,7 @@ epkgs.melpaBuild {
      :repo "karthink/gptel-quick"
      :fetcher github)
   '';
-  packageRequires = with epkgs; [
+  packageRequires = [
     gptel
   ];
   meta = {

@@ -1,9 +1,10 @@
 {
   lib,
   pkgs,
-  epkgs,
+  melpaBuild,
+  hydra,
 }:
-epkgs.melpaBuild {
+melpaBuild {
   pname = "org-fc";
   version = "20240531";
   src = pkgs.fetchFromGitHub {
@@ -18,7 +19,7 @@ epkgs.melpaBuild {
      :repo "l3kn/org-fc"
      :fetcher github)
   '';
-  packageRequires = with epkgs; [
+  packageRequires = [
     pkgs.gawk
     hydra
     pkgs.findutils
