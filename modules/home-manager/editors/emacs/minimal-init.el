@@ -575,39 +575,34 @@ window if it's the only one."
   ;; with Dired buffers (see `wdired'). It uses key bindings like
   ;; those of the occur edit mode.
 
-  ;; Type M-s g (`+grep') to perform a "local grep" across the current
-  ;; directory. Do C-u M-s g to perform a "recursive grep" from the
-  ;; current directory and into all subdirectories. This is basically
-  ;; a streamlined version of M-x lgrep and M-x rgrep and is one of my
-  ;; favorite commands.
-  (defvar +grep--hist nil
-    "Input history of grep searches.")
+  (setopt grep-use-headings t)
 
-  (defun +grep-prompt (&optional recursive)
-    "Prompt for grep pattern.
-With optional RECURSIVE, indicate that the search will be called
-recursively."
-    (read-regexp
-     (concat (if recursive
-                 (propertize "Recursive" 'face 'warning)
-               "Local")
-             " grep for PATTERN: ")
-     nil '+grep--hist))
-
-  (defun +grep (regexp &optional recursive)
+  ;; Type M-s g (`+grep') to perform a "recursive grep" from the
+  ;; current directory and into all subdirectories. Do C-u M-s g to
+  ;; pick the directory and file pattern first. This is basically a
+  ;; streamlined version of M-x rgrep and is one of my favorite
+  ;; commands.
+  (defun +grep (regexp &optional files dir)
     "Run grep for REGEXP.
-Search in the current directory using `lgrep'. With optional prefix
-argument (\\[universal-argument]) for RECURSIVE, run a search
-starting from the current directory with `rgrep'."
+Search recursively from the current directory. With optional prefix
+argument (\\[universal-argument]), prompt for the base directory DIR
+and the file name pattern FILES."
     (interactive
-     (list
-      (+grep-prompt current-prefix-arg)
-      current-prefix-arg))
-    (unless grep-command
-      (grep-compute-defaults))
-    (if recursive
-        (rgrep regexp "*" default-directory)
-      (lgrep regexp "*" default-directory)))
+     (let ((regexp (grep-read-regexp)))
+       (if current-prefix-arg
+           (let ((dir (read-directory-name "Base directory: "
+                                           nil default-directory t)))
+             (list regexp (grep-read-files regexp) dir))
+         (list regexp "*" default-directory))))
+    (xref-show-xrefs
+     (lambda ()
+       (or (xref-matches-in-directory
+            regexp files dir
+            (nconc (mapcar #'file-name-as-directory
+                           (rgrep-find-ignored-directories dir))
+                   (grep-find-ignored-files dir)))
+           (user-error "No matches for: %s" regexp)))
+     nil))
 
   (bind-keys :map global-map
              ("M-s g" . +grep)))
