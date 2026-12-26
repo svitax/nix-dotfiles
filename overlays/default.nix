@@ -11,22 +11,33 @@ let
     else
       lib.hasSuffix ".nix" name;
 
+  hasPatches = dir: builtins.pathExists (dir + "/patches");
+
+  withPatches =
+    dir: pkg:
+    if hasPatches dir then
+      pkg.overrideAttrs (old: {
+        patches =
+          (old.patches or [ ])
+          ++ map (file: dir + "/patches/${file}") (builtins.attrNames (builtins.readDir (dir + "/patches")));
+      })
+    else
+      pkg;
+
   packagesIn =
     callPackage: dir:
     lib.mapAttrs' (name: _: {
       name = lib.removeSuffix ".nix" name;
-      value = callPackage (dir + "/${name}") { };
+      value = withPatches (dir + "/${name}") (callPackage (dir + "/${name}") { });
     }) (lib.filterAttrs (isPackage dir) (builtins.readDir dir));
-
-  hasPatches = name: builtins.pathExists (packagesDir + "/${name}/patches");
 
   folders = lib.filterAttrs (name: type: type == "directory" && !isPackage packagesDir name type) (
     builtins.readDir packagesDir
   );
 
-  packageSets = lib.filterAttrs (name: _: !hasPatches name) folders;
+  packageSets = lib.filterAttrs (name: _: !hasPatches (packagesDir + "/${name}")) folders;
 
-  patchedPackages = lib.filterAttrs (name: _: hasPatches name) folders;
+  patchedPackages = lib.filterAttrs (name: _: hasPatches (packagesDir + "/${name}")) folders;
 in
 {
   # Custom packages from packages/ directory
@@ -59,16 +70,7 @@ in
   # Patches to packages
   patches =
     _final: prev:
-    builtins.mapAttrs (
-      name: _:
-      prev.${name}.overrideAttrs (old: {
-        patches =
-          (old.patches or [ ])
-          ++ map (file: packagesDir + "/${name}/patches/${file}") (
-            builtins.attrNames (builtins.readDir (packagesDir + "/${name}/patches"))
-          );
-      })
-    ) patchedPackages;
+    builtins.mapAttrs (name: _: withPatches (packagesDir + "/${name}") prev.${name}) patchedPackages;
 
   # Unstable nixpkgs
   unstable-packages = final: _prev: {

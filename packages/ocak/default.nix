@@ -19,15 +19,6 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoHash = "sha256-jksvkiOsG7OUPWSR7O8BF75swjeiMDorz25jJs5zQZ4=";
 
-  patches = [
-    ./patches/ocak-q3k-embed.patch
-    ./patches/ocak-glimmer-reasoning-history.patch
-    ./patches/ocak-swa-prompt-snapshots.patch
-    ./patches/ocak-dflash-vram.patch
-    ./patches/ocak-dflash-short-drafts.patch
-    ./patches/ocak-dflash-restart.patch
-  ];
-
   nativeBuildInputs = [ shaderc ];
 
   doCheck = false;
