@@ -1,7 +1,7 @@
 {
   lib,
   pkgs,
-  epkgs,
+  melpaBuild,
 }:
 # let
 #   grammarRev = "592faa3186ef857c92e4bd1c31d73c07a4a334db";
@@ -16,7 +16,7 @@
 #     };
 #   };
 # in
-epkgs.melpaBuild {
+melpaBuild {
   pname = "templ-ts-mode";
   version = "20250223.2347";
   src = pkgs.fetchFromGitHub {
@@ -28,7 +28,7 @@ epkgs.melpaBuild {
   recipe = pkgs.writeText "recipe" ''
     (templ-ts-mode :repo "danderson/templ-ts-mode" :fetcher github)
   '';
-  packageRequires = with epkgs; [
+  packageRequires = [
     pkgs.tree-sitter-grammars.tree-sitter-templ
   ];
   meta = {
