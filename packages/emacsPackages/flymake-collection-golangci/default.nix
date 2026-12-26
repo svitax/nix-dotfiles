@@ -12,16 +12,17 @@
 {
   lib,
   pkgs,
-  epkgs,
+  melpaBuild,
+  flymake-collection,
 }:
-epkgs.melpaBuild {
+melpaBuild {
   pname = "flymake-collection-golangci";
   version = "20250522";
   src = ./.;
   recipe = pkgs.writeText "recipe" ''
     (flymake-collection-golangci :fetcher git :url "localhost")
   '';
-  packageRequires = with epkgs; [
+  packageRequires = [
     flymake-collection
   ];
   meta = {
