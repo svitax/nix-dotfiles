@@ -62,6 +62,8 @@ in
         XDG_CACHE_HOME = "/var/cache/ocak";
         OCAK_DFLASH_MODEL = drafter;
         OCAK_DFLASH_GTT = "0";
+        OCAK_KV_QUANT = "hq4";
+        OCAK_SWA_LEASES = "4";
       };
       serviceConfig = {
         ExecStart = lib.escapeShellArgs [
@@ -71,9 +73,11 @@ in
           "--port"
           "8081"
           "--max-ctx"
-          "32768"
+          "131072"
+          "--kv-pages"
+          "8208"
           "--sleep-idle-seconds"
-          "300"
+          "3600"
         ];
         DynamicUser = true;
         CacheDirectory = "ocak";
