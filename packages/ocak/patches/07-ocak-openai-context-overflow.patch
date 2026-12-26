@@ -1,0 +1,24 @@
+diff --git a/crates/ocak-server/src/routes/openai.rs b/crates/ocak-server/src/routes/openai.rs
+index 816c2b5..295896b 100644
+--- a/crates/ocak-server/src/routes/openai.rs
++++ b/crates/ocak-server/src/routes/openai.rs
+@@ -491,6 +491,19 @@ pub(crate) async fn chat_completions(State(st): State<Arc<AppState>>, headers: H
+             "the number of media markers does not match the number of images and audio clips",
+         );
+     }
++    let max_ctx = st.max_ctx_of(&entry.id);
++    if max_ctx > 0 {
++        let image_extra: usize = images.iter().map(|i| i.main.len().saturating_sub(1)).sum();
++        if let Some(n) = cached_token_count(entry.path.clone(), prompt.clone(), true).await {
++            let n = n + image_extra;
++            if n >= max_ctx {
++                return oai_error(
++                    StatusCode::BAD_REQUEST,
++                    format!("the request exceeds the available context size: {n} prompt tokens, {max_ctx} in the context window"),
++                );
++            }
++        }
++    }
+     let greq = GenRequest {
+         prompt: prompt.into(),
+         parse_special: true,
