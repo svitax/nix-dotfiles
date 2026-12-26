@@ -1,25 +1,32 @@
 { inputs, ... }:
 let
-  packagesDir = inputs.self + /packages;
-  entries = builtins.readDir packagesDir;
+  inherit (inputs.nixpkgs) lib;
 
-  emacsPackagesDir = inputs.self + /packages/emacs-packages;
-  emacsEntries = builtins.readDir emacsPackagesDir;
+  packagesDir = inputs.self + /packages;
+
+  isPackage =
+    dir: name: type:
+    if type == "directory" then
+      builtins.pathExists (dir + "/${name}/default.nix")
+    else
+      lib.hasSuffix ".nix" name;
+
+  packagesIn =
+    callPackage: dir: args:
+    lib.mapAttrs' (name: _: {
+      name = lib.removeSuffix ".nix" name;
+      value = callPackage (dir + "/${name}") args;
+    }) (lib.filterAttrs (isPackage dir) (builtins.readDir dir));
+
+  packageSets = removeAttrs (lib.filterAttrs (
+    name: type: type == "directory" && !isPackage packagesDir name type
+  ) (builtins.readDir packagesDir)) [ "emacs-packages" ];
 in
 {
   # Custom packages from packages/ directory
   packages =
     final: prev:
     let
-      packages = builtins.listToAttrs (
-        builtins.attrValues (
-          builtins.mapAttrs (name: type: {
-            name = builtins.replaceStrings [ ".nix" ] [ "" ] name;
-            value = final.callPackage (packagesDir + "/${name}") { };
-          }) entries
-        )
-      );
-
       # Warn when nixpkgs has caught up to or surpassed a local override.
       warnOutdated =
         name: pkg:
@@ -36,20 +43,26 @@ in
         emacs:
         (prev.emacsPackagesFor emacs).overrideScope (
           efinal: eprev:
-          builtins.listToAttrs (
-            builtins.attrValues (
-              builtins.mapAttrs (name: type: {
-                name = builtins.replaceStrings [ ".nix" ] [ "" ] name;
-                value = efinal.callPackage (emacsPackagesDir + "/${name}") {
-                  inherit (final) lib pkgs;
-                  epkgs = efinal;
-                };
-              }) emacsEntries
-            )
-          )
+          packagesIn efinal.callPackage (packagesDir + "/emacs-packages") {
+            inherit (final) lib pkgs;
+            epkgs = efinal;
+          }
         );
     in
-    builtins.mapAttrs warnOutdated packages // { inherit emacsPackagesFor; };
+    builtins.mapAttrs warnOutdated (packagesIn final.callPackage packagesDir { })
+    // lib.mapAttrs (
+      name: _:
+      let
+        dir = packagesDir + "/${name}";
+      in
+      if prev ? ${name} then
+        prev.${name}.overrideScope (sfinal: _: packagesIn sfinal.callPackage dir { })
+      else
+        packagesIn final.callPackage dir { }
+    ) packageSets
+    // {
+      inherit emacsPackagesFor;
+    };
 
   # Patches to packages
   # patches = final: prev: {}
