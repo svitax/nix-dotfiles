@@ -1,0 +1,49 @@
+metacpan: fix queries for MetaCPAN's Elasticsearch
+
+MetaCPAN's Elasticsearch rejects a top-level "filter" key and boolean
+fields given as 1, so every search failed with HTTP 500. Move the filter
+into a bool query and send the booleans as true.
+--- a/searx/engines/metacpan.py
++++ b/searx/engines/metacpan.py
+@@ -22,20 +22,22 @@
+ 
+ query_data_template = {
+     'query': {
+-        'multi_match': {
+-            'type': 'most_fields',
+-            'fields': ['documentation', 'documentation.*'],
+-            'analyzer': 'camelcase',
+-        }
+-    },
+-    'filter': {
+         'bool': {
+             'must': [
++                {
++                    'multi_match': {
++                        'type': 'most_fields',
++                        'fields': ['documentation', 'documentation.*'],
++                        'analyzer': 'camelcase',
++                    }
++                }
++            ],
++            'filter': [
+                 {'exists': {'field': 'documentation'}},
+                 {'term': {'status': 'latest'}},
+-                {'term': {'indexed': 1}},
+-                {'term': {'authorized': 1}},
+-            ]
++                {'term': {'indexed': True}},
++                {'term': {'authorized': True}},
++            ],
+         }
+     },
+     "sort": [
+@@ -52,7 +54,7 @@
+     params["url"] = search_url
+     params["method"] = "POST"
+     query_data = query_data_template
+-    query_data["query"]["multi_match"]["query"] = query
++    query_data["query"]["bool"]["must"][0]["multi_match"]["query"] = query
+     query_data["from"] = (params["pageno"] - 1) * page_size
+     params["json"] = query_data
+     return params

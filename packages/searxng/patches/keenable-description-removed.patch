@@ -1,0 +1,49 @@
+From a2522c85bad15e1c2c127776e85b699c4b57f65a Mon Sep 17 00:00:00 2001
+From: Markus Heiser <markus.heiser@darmarIT.de>
+Date: Sun, 20 Dec 2026 16:17:01 +0100
+Subject: [PATCH] [fix] engine keenable: field ``description` removed from
+ search results (#7074)
+
+Field ``description` removed from search results (18 December). Each result of
+POST /v1/search, its GET, /public and /x402 twins no longer has a
+``description`` field.  It was deprecated and always empty; read ``snippet``.
+
+This removal ships without the 90-day notice the deprecation policy promises. If
+your code or a response schema requires description, make it optional. The
+description field of a fetch response stays. [1]
+
+BTW: remove MarkDown markup from ``snippet`` field.
+
+[1] https://docs.keenable.ai/changelog#december-2026
+
+Signed-off-by: Markus Heiser <markus.heiser@darmarit.de>
+---
+ searx/engines/keenable.py | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/searx/engines/keenable.py b/searx/engines/keenable.py
+index 5c1f11f0ebb9..3eca9c66966a 100644
+--- a/searx/engines/keenable.py
++++ b/searx/engines/keenable.py
+@@ -6,7 +6,7 @@
+ from datetime import datetime
+ from searx.extended_types import SXNG_Response
+ from searx.result_types import EngineResults
+-from searx.utils import searxng_useragent
++from searx.utils import searxng_useragent, markdown_to_text
+ 
+ if t.TYPE_CHECKING:
+     from searx.search.processors import OnlineParams
+@@ -56,9 +56,9 @@ def response(resp: "SXNG_Response") -> EngineResults:
+ 
+         res.add(
+             res.types.MainResult(
+-                url=result["url"],
+-                title=result["title"],
+-                content=result["description"] or result["snippet"],
++                url=result.get("url") or "",
++                title=result.get("title") or "",
++                content=markdown_to_text(result.get("snippet") or ""),
+                 publishedDate=published,
+             )
+         )

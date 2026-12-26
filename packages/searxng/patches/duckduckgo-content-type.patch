@@ -1,0 +1,17 @@
+duckduckgo: let the HTTP client set Content-Type
+
+Setting Content-Type explicitly moves it to a different place in the header
+order. DuckDuckGo replies to requests in that order with its 202 bot challenge.
+The HTTP client sends the same value for form posts on its own.
+
+https://github.com/searxng/searxng/issues/6596#issuecomment-5467598995
+--- a/searx/engines/duckduckgo.py
++++ b/searx/engines/duckduckgo.py
+@@ -380,7 +380,6 @@
+             "Sec-Fetch-Site": "same-origin",
+             "Sec-Fetch-User": "?1",
+             "Referer": ddg_url,
+-            "Content-Type": "application/x-www-form-urlencoded",
+         }
+     )
+ 

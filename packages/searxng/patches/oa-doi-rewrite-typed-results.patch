@@ -1,0 +1,17 @@
+oa_doi_rewrite: rewrite DOI links on typed results
+
+Storing the DOI on a typed result such as MainResult raised AttributeError,
+because those results have no doi field. The error aborted the URL filter,
+so links from engines like Yandex and Keenable were never rewritten.
+Store the DOI only on legacy dict results and rewrite the link either way.
+--- a/searx/plugins/oa_doi_rewrite.py
++++ b/searx/plugins/oa_doi_rewrite.py
+@@ -35,7 +35,7 @@
+         for suffix in ("/", ".pdf", ".xml", "/full", "/meta", "/abstract"):
+             doi = doi.removesuffix(suffix)
+         new_url = resolver_url + doi
+-        if "doi" not in result:
++        if isinstance(result, dict) and "doi" not in result:
+             result["doi"] = doi
+         log.debug("oa_doi_rewrite: [URL field: %s] %s -> %s", field_name, url_src, new_url)
+         return new_url  # use new url

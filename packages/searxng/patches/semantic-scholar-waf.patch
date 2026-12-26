@@ -1,0 +1,24 @@
+semantic_scholar: report AWS WAF challenges as access denied
+
+Semantic Scholar sometimes answers with an AWS WAF challenge page, which
+the engine failed to parse as JSON. A parsing error never suspends the
+engine, so every following search hit the challenge again.
+--- a/searx/engines/semantic_scholar.py
++++ b/searx/engines/semantic_scholar.py
+@@ -28,6 +28,7 @@
+ from datetime import datetime
+ from flask_babel import gettext  # pyright: ignore[reportUnknownVariableType]
+ 
++from searx.exceptions import SearxEngineAccessDeniedException
+ from searx.network import get
+ from searx.utils import eval_xpath_getindex, html_to_text
+ from searx.enginelib import EngineCache
+@@ -104,6 +105,8 @@
+ 
+ def response(resp: "SXNG_Response") -> EngineResults:
+     res = EngineResults()
++    if resp.headers.get("x-amzn-waf-action"):
++        raise SearxEngineAccessDeniedException(message="AWS WAF challenge")
+     json_data = resp.json()
+ 
+     for result in json_data["results"]:
