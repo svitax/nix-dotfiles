@@ -1,0 +1,47 @@
+--- a/crates/ocak-engine/src/dflash.rs
++++ b/crates/ocak-engine/src/dflash.rs
+@@ -435,7 +435,6 @@
+         self.draft_cap
+     }
+ 
+-    /// For a target whose plain steps are fast: drafts of at most `cap` tokens, which end where the drafter is unsure.
+     pub fn short_drafts(&mut self, cap: usize) {
+         self.draft_cap = cap.min(self.block_size.saturating_sub(1));
+         self.min_likely = 0.25;
+--- a/crates/ocak-engine/src/engine.rs
++++ b/crates/ocak-engine/src/engine.rs
+@@ -416,11 +416,7 @@
+         crate::exec::set_max_verify(if draft.is_some() {
+             draft_cap + 1
+         } else if has_dflash {
+-            if cfg.is_hybrid {
+-                HYBRID_DFLASH_DRAFTS + 1
+-            } else {
+-                16
+-            }
++            DFLASH_DRAFTS + 1
+         } else if self_drafts > 0 {
+             self_drafts + 1
+         } else if !cfg.is_hybrid && matches!(opts.backend, BackendKind::Vulkan) && prompt_lookup_on {
+@@ -698,9 +694,7 @@
+         let dflash = if mtp.is_none() && !native_mtp && draft.is_none() && has_dflash {
+             exec.dflash_gpu_shared().and_then(|shared| {
+                 let mut df = crate::dflash::DFlashDrafter::try_load(&model_path, cfg.n_embd, cfg.n_vocab, cfg.n_layer, shared)?;
+-                if cfg.is_hybrid {
+-                    df.short_drafts(HYBRID_DFLASH_DRAFTS);
+-                }
++                df.short_drafts(DFLASH_DRAFTS);
+                 exec.set_layer_taps(df.target_layers(), df.sliding_window());
+                 draft_cap = df.max_drafts();
+                 verify_cap = exec.reserve_verify_state(draft_cap);
+@@ -4000,9 +3994,7 @@
+     Ok(Box::new(d))
+ }
+ 
+-/// Tokens per DFlash draft on LFM3. A plain step of this small model costs no more than two or three more rows in a verify,
+-/// and a verify of up to 8 rows reads each weight once, so short drafts win over the drafter's full block of 15.
+-const HYBRID_DFLASH_DRAFTS: usize = 7;
++const DFLASH_DRAFTS: usize = 7;
+ 
+ /// Default drafted tokens per prompt-lookup step (and starting length for adaptive lookup).
+ const LOOKUP_MAX_DRAFTS: usize = 3;

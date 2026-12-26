@@ -1,0 +1,25 @@
+--- a/crates/ocak-vk/shaders/embed.comp
++++ b/crates/ocak-vk/shaders/embed.comp
+@@ -109,6 +109,22 @@
+         uint qbyte = uint(w[b + 16u + half_i * 32u + rem32]);
+         uint q = (qbyte >> shift) & 3u;
+         val = d * float(sc & 0xFu) * float(q) - dmin * float(sc >> 4);
++    } else if (pc.ty == 11u) { // Q3_K: hmask[32] qs[64] scales[12] d
++        uint blk = i / 256u;
++        uint sub = i % 256u;
++        uint b = rbase + blk * 110u;
++        float d = f16_at(b + 108u);
++        uint half_i = sub / 128u;
++        uint rem = sub % 128u;
++        uint g = rem / 32u;
++        uint l = rem % 32u;
++        uint is = half_i * 8u + g * 2u + (l / 16u);
++        uint lo = (is < 8u) ? (uint(w[b + 96u + is]) & 0xFu) : (uint(w[b + 96u + is - 8u]) >> 4);
++        uint hi = (uint(w[b + 104u + (is & 3u)]) >> (2u * (is / 4u))) & 3u;
++        int sc = int(lo | (hi << 4)) - 32;
++        int q = int((uint(w[b + 32u + half_i * 32u + l]) >> (g * 2u)) & 3u);
++        if ((uint(w[b + l]) & (1u << (half_i * 4u + g))) == 0u) q -= 4;
++        val = d * float(sc) * float(q);
+     } else if (pc.ty == 12u) { // Q4_K
+         uint blk = i / 256u;
+         uint sub = i % 256u;

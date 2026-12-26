@@ -1,0 +1,439 @@
+--- a/crates/ocak-engine/src/swa_pool.rs
++++ b/crates/ocak-engine/src/swa_pool.rs
+@@ -124,6 +124,28 @@
+     tokens: Vec<u32>,
+ }
+ 
++#[derive(Debug)]
++struct RingSnap {
++    tokens: Vec<u32>,
++    bytes: Vec<u8>,
++    written: usize,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
++enum Source {
++    Early,
++    Prompt,
++    Ring,
++}
++
++#[derive(Debug, PartialEq)]
++pub struct Adopted {
++    pub lease: usize,
++    pub resume: usize,
++    pub held: Vec<u32>,
++    pub restore: Option<Vec<u8>>,
++}
++
+ /// Lease bookkeeping: free leases, plus finished sequences' leases kept for adoption.
+ #[derive(Debug)]
+ pub struct SwaLeases {
+@@ -133,6 +155,8 @@
+     /// when a speculative verify wrote drafts that were rejected, or when the ring was adopted from a longer sequence:
+     /// their keys overwrote ring slots all the same.
+     written: Vec<usize>,
++    snaps: Vec<Option<RingSnap>>,
++    early: Vec<Option<RingSnap>>,
+ }
+ 
+ impl SwaLeases {
+@@ -141,6 +165,8 @@
+             free: (0..n_leases).rev().collect(),
+             retained: VecDeque::new(),
+             written: vec![0; n_leases],
++            snaps: (0..n_leases).map(|_| None).collect(),
++            early: (0..n_leases).map(|_| None).collect(),
+         }
+     }
+ 
+@@ -148,13 +174,28 @@
+     pub fn acquire(&mut self) -> Option<usize> {
+         let lease = self.free.pop().or_else(|| self.retained.pop_front().map(|r| r.lease))?;
+         self.written[lease] = 0;
++        self.snaps[lease] = None;
++        self.early[lease] = None;
+         Some(lease)
+     }
+ 
+     pub fn release(&mut self, lease: usize) {
++        self.snaps[lease] = None;
++        self.early[lease] = None;
+         self.free.push(lease);
+     }
+ 
++    pub fn snapshot(&mut self, plan: &SwaPlan, lease: usize, tokens: Vec<u32>, bytes: Vec<u8>) {
++        let written = self.written[lease].max(tokens.len());
++        let snap = Some(RingSnap { tokens, bytes, written });
++        if written <= plan.ring_pages * PAGE_TOKENS {
++            self.early[lease] = snap;
++            self.snaps[lease] = None;
++        } else {
++            self.snaps[lease] = snap;
++        }
++    }
++
+     /// Keeps a finished sequence's lease for adoption (`tokens` are the positions its ring holds).
+     pub fn retain(&mut self, lease: usize, tokens: Vec<u32>) {
+         let written = tokens.len();
+@@ -168,31 +209,50 @@
+         self.retained.push_back(Retained { lease, tokens });
+     }
+ 
+-    /// Finds a retained lease whose ring still holds the window before the longest usable common prefix with
+-    /// `tokens`. `matched_pages` is how many leading pages of `tokens` the radix tree holds; the resume point is a
+-    /// page multiple no longer than that. Returns (lease, resume position) and removes the entry.
+     pub fn adopt(&mut self, plan: &SwaPlan, tokens: &[u32], matched_pages: usize) -> Option<(usize, usize)> {
+-        self.adopt_keeping(plan, tokens, matched_pages).map(|(l, k, _)| (l, k))
++        self.adopt_keeping(plan, tokens, matched_pages).map(|a| (a.lease, a.resume))
+     }
+ 
+-    /// `adopt`, also returning the tokens the ring holds, so a caller that fails before writing to it can `retain` it
+-    /// again unchanged.
+-    pub fn adopt_keeping(&mut self, plan: &SwaPlan, tokens: &[u32], matched_pages: usize) -> Option<(usize, usize, Vec<u32>)> {
++    pub fn adopt_keeping(&mut self, plan: &SwaPlan, tokens: &[u32], matched_pages: usize) -> Option<Adopted> {
+         let limit = tokens.len().saturating_sub(1);
+-        let mut best: Option<(usize, usize)> = None; // (index, resume)
+-        for (i, r) in self.retained.iter().enumerate() {
+-            let lcp = r.tokens.iter().zip(tokens).take(limit).take_while(|(a, b)| a == b).count();
++        let resume_at = |held: &[u32], written: usize| {
++            let lcp = held.iter().zip(tokens).take(limit).take_while(|(a, b)| a == b).count();
+             let k = (lcp / PAGE_TOKENS).min(matched_pages) * PAGE_TOKENS;
+-            if k == 0 || !ring_holds_window(plan, self.written[r.lease], k) {
++            ring_holds_window(plan, written, k).then_some(k)
++        };
++        let snap_at = |s: &Option<RingSnap>, src| s.as_ref().and_then(|s| resume_at(&s.tokens, s.written)).map(|k| (k, src));
++        let mut best: Option<(usize, usize, Source)> = None;
++        for (i, r) in self.retained.iter().enumerate() {
++            let own = resume_at(&r.tokens, self.written[r.lease]).map(|k| (k, Source::Ring));
++            let prompt = snap_at(&self.snaps[r.lease], Source::Prompt);
++            let early = snap_at(&self.early[r.lease], Source::Early);
++            let Some((k, src)) = own.into_iter().chain(prompt).chain(early).max() else {
+                 continue;
+-            }
+-            if best.is_none_or(|(_, bk)| k > bk) {
+-                best = Some((i, k));
++            };
++            if best.is_none_or(|(_, bk, _)| k > bk) {
++                best = Some((i, k, src));
+             }
+         }
+-        let (i, k) = best?;
++        let (i, resume, src) = best?;
+         let r = self.retained.remove(i)?;
+-        Some((r.lease, k, r.tokens))
++        let snap = match src {
++            Source::Ring => None,
++            Source::Prompt => self.snaps[r.lease].take(),
++            Source::Early => self.early[r.lease].take(),
++        };
++        let (held, restore) = match snap {
++            Some(s) => {
++                self.written[r.lease] = s.written;
++                (s.tokens, Some(s.bytes))
++            }
++            None => (r.tokens, None),
++        };
++        Some(Adopted {
++            lease: r.lease,
++            resume,
++            held,
++            restore,
++        })
+     }
+ 
+     pub fn n_retained(&self) -> usize {
+@@ -340,4 +400,122 @@
+         l.release(b);
+         assert_eq!(l.acquire(), Some(b));
+     }
++
++    fn reply_round_trip() -> (Vec<u32>, Vec<u32>, Vec<u32>) {
++        let prompt: Vec<u32> = (0..3000).collect();
++        let mut seq = prompt.clone();
++        seq.extend(10_000..12_000);
++        let mut next = prompt.clone();
++        next.extend(20_000..22_100);
++        (prompt, seq, next)
++    }
++
++    #[test]
++    fn adopt_resumes_from_the_prompt_snapshot_when_the_reply_comes_back_different() {
++        let p = plan();
++        let (prompt, seq, next) = reply_round_trip();
++        let mut l = SwaLeases::new(2);
++        let a = l.acquire().unwrap();
++        l.snapshot(&p, a, prompt.clone(), vec![7; 4]);
++        l.retain(a, seq);
++        let got = l.adopt_keeping(&p, &next, next.len() / PAGE_TOKENS).unwrap();
++        assert_eq!(
++            got,
++            Adopted {
++                lease: a,
++                resume: 2992,
++                held: prompt,
++                restore: Some(vec![7; 4])
++            }
++        );
++        let b = l.acquire().unwrap();
++        let (_, seq, _) = reply_round_trip();
++        l.retain(b, seq);
++        assert_eq!(l.adopt(&p, &next, next.len() / PAGE_TOKENS), None);
++    }
++
++    #[test]
++    fn adopt_uses_the_ring_itself_when_it_holds_the_window() {
++        let p = plan();
++        let (prompt, seq, _) = reply_round_trip();
++        let mut l = SwaLeases::new(2);
++        let a = l.acquire().unwrap();
++        l.snapshot(&p, a, prompt, vec![7; 4]);
++        l.retain(a, seq.clone());
++        let mut next = seq.clone();
++        next.extend(30_000..30_100);
++        let got = l.adopt_keeping(&p, &next, next.len() / PAGE_TOKENS).unwrap();
++        assert_eq!((got.resume, got.held, got.restore), (4992, seq, None));
++    }
++
++    #[test]
++    fn a_snapshot_belongs_to_the_sequence_that_took_it() {
++        let p = plan();
++        let (prompt, seq, next) = reply_round_trip();
++        let mut l = SwaLeases::new(1);
++        let a = l.acquire().unwrap();
++        l.snapshot(&p, a, prompt, vec![7; 4]);
++        l.release(a);
++        let b = l.acquire().unwrap();
++        l.retain(b, seq);
++        assert_eq!(l.adopt(&p, &next, next.len() / PAGE_TOKENS), None);
++    }
++
++    #[test]
++    fn adopt_resumes_a_new_session_from_the_last_prompt_the_ring_held_whole() {
++        let p = plan();
++        let cap = p.ring_pages * PAGE_TOKENS;
++        let first: Vec<u32> = (0..cap as u32 - 40).collect();
++        let mut long = first.clone();
++        long.extend(40_000..43_000);
++        let mut l = SwaLeases::new(2);
++        let a = l.acquire().unwrap();
++        l.snapshot(&p, a, first.clone(), vec![1; 4]);
++        l.snapshot(&p, a, long.clone(), vec![2; 4]);
++        long.extend(50_000..50_500);
++        l.retain(a, long);
++        let mut next: Vec<u32> = first[..1000].to_vec();
++        next.extend(60_000..60_200);
++        let got = l.adopt_keeping(&p, &next, next.len() / PAGE_TOKENS).unwrap();
++        assert_eq!(
++            got,
++            Adopted {
++                lease: a,
++                resume: 992,
++                held: first,
++                restore: Some(vec![1; 4])
++            }
++        );
++        let b = l.acquire().unwrap();
++        let short: Vec<u32> = (0..800).collect();
++        l.snapshot(&p, b, short.clone(), vec![3; 4]);
++        let mut wrapped = short.clone();
++        wrapped.extend(70_000..73_000);
++        l.snapshot(&p, b, wrapped.clone(), vec![4; 4]);
++        l.retain(b, wrapped.clone());
++        let mut cont = wrapped.clone();
++        cont.extend(80_000..80_100);
++        assert_eq!(l.adopt_keeping(&p, &cont, cont.len() / PAGE_TOKENS).map(|a| a.restore), Some(None));
++        l.retain(b, wrapped);
++        let mut again: Vec<u32> = short[..500].to_vec();
++        again.extend(90_000..90_100);
++        assert_eq!(l.adopt_keeping(&p, &again, again.len() / PAGE_TOKENS).map(|a| (a.resume, a.restore)), Some((496, Some(vec![3; 4]))));
++    }
++
++    #[test]
++    fn a_ring_a_longer_sequence_wrapped_is_never_taken_as_whole() {
++        let p = plan();
++        let mut l = SwaLeases::new(1);
++        let a = l.acquire().unwrap();
++        let long: Vec<u32> = (0..1800).collect();
++        l.retain(a, long.clone());
++        let mut shorter = long[..1280].to_vec();
++        shorter.extend(5000..5010);
++        assert_eq!(l.adopt(&p, &shorter, 1280 / PAGE_TOKENS), Some((a, 1280)));
++        l.snapshot(&p, a, shorter.clone(), vec![7; 4]);
++        l.retain(a, shorter);
++        let mut other: Vec<u32> = (0..200).collect();
++        other.extend(9000..9010);
++        assert_eq!(l.adopt(&p, &other, 192 / PAGE_TOKENS), None);
++    }
+ }
+--- a/crates/ocak-engine/src/exec.rs
++++ b/crates/ocak-engine/src/exec.rs
+@@ -323,6 +323,16 @@
+     }
+     /// Selects the ring lease the following single-sequence forwards (`forward*`) use.
+     fn set_swa_lease(&mut self, _lease: usize) {}
++    /// Copies `lease`'s ring (its pages in every sliding-window layer) to host memory. `None` when the executor
++    /// cannot (a continuation then resumes only from the ring itself).
++    fn export_swa_lease(&mut self, _lease: usize) -> Result<Option<Vec<u8>>, EngineError> {
++        Ok(None)
++    }
++    /// Loads a blob produced by `export_swa_lease` into `lease`'s ring. Returns false when the blob does not match
++    /// this executor's layout (nothing was changed).
++    fn import_swa_lease(&mut self, _lease: usize, _data: &[u8]) -> Result<bool, EngineError> {
++        Ok(false)
++    }
+     /// Copies the small conv-history state of a linear-KV executor (Inkling) to host memory, so a later
+     /// prompt that extends this one can resume from here. `None` when the executor has no such state.
+     fn export_linear_state(&mut self) -> Result<Option<Vec<u8>>, EngineError> {
+--- a/crates/ocak-engine/src/vk_exec.rs
++++ b/crates/ocak-engine/src/vk_exec.rs
+@@ -2640,6 +2640,38 @@
+         }
+     }
+ 
++    fn export_swa_lease(&mut self, lease: usize) -> Result<Option<Vec<u8>>, EngineError> {
++        let Some(regions) = self.swa_lease_regions(lease) else {
++            return Ok(None);
++        };
++        let mut out = vec![0u8; regions.iter().map(|r| r.2).sum()];
++        let mut at = 0;
++        for (layer, off, len) in regions {
++            self.ctx
++                .download(&self.kv[layer], off, &mut out[at..at + len])
++                .map_err(|e| EngineError::Backend(e.to_string()))?;
++            at += len;
++        }
++        Ok(Some(out))
++    }
++
++    fn import_swa_lease(&mut self, lease: usize, data: &[u8]) -> Result<bool, EngineError> {
++        let Some(regions) = self.swa_lease_regions(lease) else {
++            return Ok(false);
++        };
++        if regions.iter().map(|r| r.2).sum::<usize>() != data.len() {
++            return Ok(false);
++        }
++        let mut at = 0;
++        for (layer, off, len) in regions {
++            self.ctx
++                .upload(&self.kv[layer], off, &data[at..at + len])
++                .map_err(|e| EngineError::Backend(e.to_string()))?;
++            at += len;
++        }
++        Ok(true)
++    }
++
+     fn supports_recurrent_export(&self) -> bool {
+         true
+     }
+@@ -4744,6 +4776,19 @@
+         self.upload_global_pt(page_table)
+     }
+ 
++    fn swa_lease_regions(&self, lease: usize) -> Option<Vec<(usize, u64, usize)>> {
++        let plan = &self.swa.as_ref()?.plan;
++        let regions = self.cfg.kv_layer_dims().into_iter().enumerate().filter(|&(i, _)| plan.layer_swa[i]);
++        Some(
++            regions
++                .map(|(i, (nkv, hd))| {
++                    let len = plan.ring_pages * ocak_vk::kv_page_words(nkv, hd) * 4;
++                    (i, (lease * len) as u64, len)
++                })
++                .collect(),
++        )
++    }
++
+     /// Uploads the SWA page table unless `swa.pt` already holds exactly these entries.
+     fn upload_swa_pt(&mut self, want: &[u32]) -> Result<(), EngineError> {
+         let Some(swa) = &mut self.swa else { return Ok(()) };
+--- a/crates/ocak-engine/src/engine.rs
++++ b/crates/ocak-engine/src/engine.rs
+@@ -1723,6 +1723,9 @@
+         } else {
+             mid_snap
+         };
++        if !has_images {
++            self.swa_snapshot(self.swa_solo, &tokens);
++        }
+         #[cfg(feature = "vulkan")]
+         let use_dflash = if let Some(df) = self.dflash.as_mut() {
+             let taps = self.exec.take_layer_taps();
+@@ -3396,6 +3399,9 @@
+         } else if !self.cfg.is_hybrid || self.rec_ok {
+             self.pager.insert_prefix(&tokens, &pages);
+         }
++        if !has_images {
++            self.swa_snapshot(swa_lease, &tokens);
++        }
+ 
+         let mut sampler = Sampler::new(req.sampler.clone());
+         for &t in &tokens {
+@@ -4723,10 +4729,5 @@
+     }
+ 
+-    /// Picks the SWA ring lease for a sequence over `tokens` that matched `cache_n` tokens (`pages`) in the radix
+-    /// tree, returning (lease, resume position). A retained lease whose ring still holds the window before the
+-    /// match is adopted (resuming at its end); otherwise the match is dropped and the sequence prefills from
+-    /// scratch with a fresh lease (see `swa_pool`). `Err(SlotsBusy)` when every lease is in use; `pages` is then
+-    /// already released. A no-op without an SWA pool.
+     fn swa_begin(
+         &mut self,
+         tokens: &[u32],
+@@ -4737,7 +4738,6 @@
+         self.swa_begin_keeping(tokens, has_images, cache_n, pages).map(|(l, k, _)| (l, k))
+     }
+ 
+-    /// `swa_begin`, also returning the tokens of an adopted ring (see `SwaLeases::adopt_keeping`).
+     fn swa_begin_keeping(
+         &mut self,
+         tokens: &[u32],
+@@ -4749,13 +4749,25 @@
+             return Ok((None, cache_n, None));
+         };
+         if cache_n > 0 && !has_images {
+-            if let Some((lease, k, held)) = leases.adopt_keeping(plan, tokens, cache_n / PAGE_TOKENS) {
+-                let keep = k / PAGE_TOKENS;
+-                if keep < pages.len() {
+-                    self.pager.release(&pages[keep..]);
+-                    pages.truncate(keep);
++            if let Some(a) = leases.adopt_keeping(plan, tokens, cache_n / PAGE_TOKENS) {
++                let loaded = match &a.restore {
++                    None => true,
++                    Some(bytes) => self.exec.import_swa_lease(a.lease, bytes).unwrap_or_else(|e| {
++                        eprintln!("ocak: could not restore a sliding-window snapshot: {e}");
++                        false
++                    }),
++                };
++                if loaded {
++                    let keep = a.resume / PAGE_TOKENS;
++                    if keep < pages.len() {
++                        self.pager.release(&pages[keep..]);
++                        pages.truncate(keep);
++                    }
++                    return Ok((Some(a.lease), a.resume, Some(a.held)));
+                 }
+-                return Ok((Some(lease), k, Some(held)));
++                self.pager.release(pages);
++                pages.clear();
++                return Ok((Some(a.lease), 0, None));
+             }
+         }
+         if cache_n > 0 {
+@@ -4784,6 +4796,17 @@
+         }
+     }
+ 
++    fn swa_snapshot(&mut self, lease: Option<usize>, prompt: &[u32]) {
++        let (Some(l), Some((plan, leases))) = (lease, &mut self.swa) else {
++            return;
++        };
++        match self.exec.export_swa_lease(l) {
++            Ok(Some(bytes)) => leases.snapshot(plan, l, prompt.to_vec(), bytes),
++            Ok(None) => {}
++            Err(e) => eprintln!("ocak: could not snapshot the sliding-window ring: {e}"),
++        }
++    }
++
+     /// Ends a sequence's SWA lease: kept for adoption when `retain` holds the tokens its ring covers, else freed.
+     fn swa_end(&mut self, lease: Option<usize>, retain: Option<Vec<u32>>) {
+         if let (Some(l), Some((_, leases))) = (lease, &mut self.swa) {

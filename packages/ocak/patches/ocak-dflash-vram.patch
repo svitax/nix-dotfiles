@@ -1,0 +1,21 @@
+--- a/crates/ocak-engine/src/dflash.rs
++++ b/crates/ocak-engine/src/dflash.rs
+@@ -282,12 +282,16 @@
+             .filter(|t| !t.name.starts_with("selector_predecessor") && !t.name.starts_with("selector_successor"))
+             .map(|t| t.n_bytes)
+             .sum();
+-        let force_gtt = std::env::var("OCAK_DFLASH_GTT").is_ok_and(|v| v != "0");
++        let gtt_env = std::env::var("OCAK_DFLASH_GTT").ok();
+         let free_vram = crate::gpu_mem::amd_telemetry(&ctx)
+             .map(|t| t.vram_total_bytes.saturating_sub(t.vram_used_bytes))
+             .or_else(|| crate::gpu_mem::free_vram(&ctx))
+             .unwrap_or(0);
+-        let use_gtt = force_gtt || free_vram < wt_bytes + (768u64 << 20);
++        let use_gtt = match gtt_env.as_deref() {
++            Some("0") => false,
++            Some(_) => true,
++            None => free_vram < wt_bytes + (768u64 << 20),
++        };
+         eprintln!(
+             "ocak: dflash weights ({:.2} GiB) -> {} (free VRAM {:.2} GiB)",
+             wt_bytes as f64 / (1u64 << 30) as f64,

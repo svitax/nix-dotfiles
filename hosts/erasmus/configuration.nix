@@ -44,7 +44,7 @@
 
     services = {
       dictd.enable = true;
-      ollama.enable = true;
+      ocak.enable = true;
       onedrive.enable = true;
     };
 

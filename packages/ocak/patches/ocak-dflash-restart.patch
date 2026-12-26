@@ -1,0 +1,75 @@
+--- a/crates/ocak-engine/src/dflash.rs
++++ b/crates/ocak-engine/src/dflash.rs
+@@ -113,6 +113,7 @@
+     ctx_len: usize,
+     /// Exact token sequence whose features are stored in the ring cache (for multi-turn prefix reuse).
+     cached_tokens: Vec<u32>,
++    first_injected: usize,
+     /// RNG state for probabilistic DFlash-2 drafting (`temp > 0`).
+     rng_state: u64,
+ }
+@@ -419,6 +420,7 @@
+             ctx_len: 0,
+             gate: Default::default(),
+             cached_tokens: Vec::new(),
++            first_injected: 0,
+             rng_state: 0x9E37_79B9_7F4A_7C15,
+         })
+     }
+@@ -442,9 +444,14 @@
+     }
+ 
+     pub fn reset(&mut self) {
+-        self.ctx_pos = 0;
++        self.restart(&[]);
++    }
++
++    pub fn restart(&mut self, prefix: &[u32]) {
++        self.ctx_pos = prefix.len();
+         self.ctx_len = 0;
+-        self.cached_tokens.clear();
++        self.cached_tokens = prefix.to_vec();
++        self.first_injected = prefix.len();
+     }
+ 
+     /// Rewinds the ring KV cache to a prefix-cached turn `prefix` (`0..cache_n`). True if the ring still holds at least half
+@@ -458,7 +465,7 @@
+         if n > self.ctx_pos || n > self.cached_tokens.len() || self.cached_tokens[..n] != *prefix {
+             return false;
+         }
+-        let left = window_left(n, self.ctx_pos, self.ring_cap, self.sliding_window);
++        let left = window_left(n, self.ctx_pos, self.ring_cap, self.sliding_window).min(n.saturating_sub(self.first_injected));
+         if left < n.min(self.sliding_window / 2) {
+             return false;
+         }
+@@ -556,6 +563,7 @@
+         if pos0 == 0 || new_end < self.ctx_pos {
+             self.ctx_len = n_tokens.min(self.sliding_window);
+             self.cached_tokens.clear();
++            self.first_injected = pos0;
+         } else {
+             self.ctx_len = (self.ctx_len + (new_end - self.ctx_pos)).min(self.sliding_window);
+         }
+--- a/crates/ocak-engine/src/engine.rs
++++ b/crates/ocak-engine/src/engine.rs
+@@ -1725,16 +1725,17 @@
+             let taps = self.exec.take_layer_taps();
+             let feat_dim = df.target_layers().len() * self.cfg.n_embd;
+             let n_tapped = taps.len().checked_div(feat_dim).unwrap_or(0);
+-            let prefix_ok = df.try_reuse_prefix(&tokens[..cache_n]);
++            let pos0 = prompt_len.saturating_sub(n_tapped);
++            if !df.try_reuse_prefix(&tokens[..cache_n]) {
++                df.restart(&tokens[..pos0]);
++            }
+             if !has_images
+                 && !req.json_mode
+                 && req.thinking.is_none()
+                 && req.logprobs.is_none()
+                 && self.verify_cap > 0
+-                && prefix_ok
+                 && n_tapped > 0
+             {
+-                let pos0 = prompt_len.saturating_sub(n_tapped);
+                 match df.inject(&taps, &tokens[pos0..pos0 + n_tapped], pos0, n_tapped) {
+                     Ok(()) => true,
+                     Err(e) => {
