@@ -1,0 +1,120 @@
+diff --git a/README.md b/README.md
+index 509fd03..99c23c1 100644
+--- a/README.md
++++ b/README.md
+@@ -230,7 +230,7 @@ web_search({ queries: ["query 1", "query 2"], workflow: "auto-summary" })
+ | `numResults` | Results per query (default: 5, max: 20) |
+ | `recencyFilter` | `day`, `week`, `month`, or `year` |
+ | `domainFilter` | Limit to domains (prefix with `-` to exclude) |
+-| `category` | Exa only: restrict results to a category such as `publication` (research papers), `news`, or `company`; other providers ignore it. Each Exa source lists its published date and authors when Exa returns them, and `publication` results also list the citation count and DOI. Without an API key, if Exa's filtered search is unavailable, the category is added to the query instead |
++| `category` | SearXNG: sent as `categories`, so any SearXNG category name works, such as `science`, `news`, `it`, or `images`. Exa: restrict results to a category such as `publication` (research papers), `news`, or `company`. Each Exa source lists its published date and authors when Exa returns them, and `publication` results also list the citation count and DOI. Without an API key, if Exa's filtered search is unavailable, the category is added to the query instead. Other providers ignore it |
+ | `provider` | Omit it or pass `"auto"` to use the configured provider (auto-selects when no provider or routing is configured). `"all"` searches every eligible provider at once; [All providers](#all-providers) lists the explicit-only providers it skips. Otherwise one name (`openai`, `brave`, `parallel`, `parallel-mcp`, `tinyfish`, `searchinfinity`, `querit`, `tavily`, `you`, `firecrawl`, `jina`, `kagi`, `bocha`, `ollama`, `anysearch`, `valyu`, `xai`, `mistral`, `baizhi`, `zai`, `keenable`, `ceramic`, `deepseek`, `linkup`, `ninerouter`, `cloudflare`, `tabstack`, `searxng`, `degoog`, `duckduckgo`, `exa`, `perplexity`, `gemini`, `kimi`, or a custom provider's name), or several comma-separated names such as `"brave,exa"` to search them at once. An unknown name fails before any request with an error that lists the valid names |
+ | `includeContent` | Fetch full page content from sources in background |
+ | `model` | Model ID for this call only, used instead of `openaiSearchModel`, `xaiSearchModel`, `mistralSearchModel`, or Gemini's `searchModel`. Requires `provider` set to exactly one of `openai`, `xai`, `mistral`, or `gemini`. A failure is reported as an error rather than retried with another model or provider, and Gemini uses only its API, never browser cookies. Listed only when `webSearch.allowedProviders` allows one of those providers; not available with `workflow: "summary-review"` or over MCP |
+diff --git a/index.ts b/index.ts
+index 0b66fbc..a5738f5 100644
+--- a/index.ts
++++ b/index.ts
+@@ -1452,7 +1452,7 @@ export default function (pi: ExtensionAPI) {
+ 			includeContent: Type.Optional(Type.Boolean({ description: "Also fetch full page content" })),
+ 			recencyFilter: Type.Optional(StringEnum(["day", "week", "month", "year"])),
+ 			domainFilter: Type.Optional(Type.Array(Type.String(), { description: "Prefix - to exclude" })),
+-			category: Type.Optional(Type.String({ description: "Exa only, e.g. news" })),
++			category: Type.Optional(Type.String({ description: "Exa, e.g. news; SearXNG: general, news, science, it, packages, social media, images, videos, music, map, files" })),
+ 			...(modelProviders.length > 0 ? { model: Type.Optional(Type.String({ description: `Model ID; needs provider ${modelProviders.join(", ")}` })) } : {}) as { model: TOptional<TString> },
+ 			provider: Type.Optional(Type.String({ description: providerDescription })),
+ 			// Both non-default workflows write a summary with a model, so the policy leaves nothing to choose.
+diff --git a/mcp-tool-definitions.ts b/mcp-tool-definitions.ts
+index b91f544..663099f 100644
+--- a/mcp-tool-definitions.ts
++++ b/mcp-tool-definitions.ts
+@@ -68,7 +68,7 @@ export const MCP_TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
+ 			includeContent: Type.Optional(Type.Boolean({ description: "Also fetch full page content" })),
+ 			recencyFilter: Type.Optional(recencySchema),
+ 			domainFilter: Type.Optional(domainFilterSchema),
+-			category: Type.Optional(Type.String({ description: "Exa only, e.g. news" })),
++			category: Type.Optional(Type.String({ description: "Exa, e.g. news; SearXNG: general, news, science, it, packages, social media, images, videos, music, map, files" })),
+ 			provider: Type.Optional(providerSchema),
+ 			proxy: Type.Optional(proxySchema),
+ 		}, { additionalProperties: false }),
+diff --git a/searxng.ts b/searxng.ts
+index 1b83598..7cc684b 100644
+--- a/searxng.ts
++++ b/searxng.ts
+@@ -28,6 +28,7 @@ interface SearXNGResult {
+ interface SearXNGResponse {
+ 	results?: SearXNGResult[];
+ 	answers?: string[];
++	unresponsive_engines?: unknown;
+ }
+ 
+ let cachedConfig: WebSearchConfig | null = null;
+@@ -174,7 +175,7 @@ export function isSearXNGAvailable(): boolean {
+ 	return true;
+ }
+ 
+-export async function searchWithSearXNG(query: string, options: SearchOptions = {}): Promise<SearchResponse> {
++export async function searchWithSearXNG(query: string, options: SearchOptions & { category?: string } = {}): Promise<SearchResponse> {
+ 	const baseUrl = requireBaseUrl();
+ 	const numResults = normalizeSearchResultCount(options.numResults);
+ 	const filters = normalizeDomainFilters(options.domainFilter);
+@@ -184,6 +185,8 @@ export async function searchWithSearXNG(query: string, options: SearchOptions =
+ 	url.searchParams.set("format", "json");
+ 	const timeRange = mapTimeRange(options.recencyFilter);
+ 	if (timeRange) url.searchParams.set("time_range", timeRange);
++	const category = options.category?.trim();
++	if (category) url.searchParams.set("categories", category);
+ 	const activityId = activityMonitor.logStart({ type: "api", query: searchQuery });
+ 
+ 	try {
+@@ -223,6 +226,10 @@ export async function searchWithSearXNG(query: string, options: SearchOptions =
+ 		}
+ 
+ 		const answerParts = (data.answers ?? []).filter((answer): answer is string => typeof answer === "string" && answer.trim().length > 0).map(answer => answer.trim());
++		if (answerParts.length === 0 && (data.results ?? []).length === 0 && Array.isArray(data.unresponsive_engines) && data.unresponsive_engines.length > 0) {
++			const failed = data.unresponsive_engines.map(entry => Array.isArray(entry) ? `${entry[0]} (${entry[1]})` : String(entry)).join(", ");
++			throw new Error(`SearXNG returned no results; engines failed: ${failed}`);
++		}
+ 		answerParts.push(...results.map(result => result.snippet
+ 			? `${result.snippet}\nSource: ${result.title} (${result.url})`
+ 			: `Source: ${result.title} (${result.url})`));
+diff --git a/test/search-providers.test.mjs b/test/search-providers.test.mjs
+index fe18439..02501cf 100644
+--- a/test/search-providers.test.mjs
++++ b/test/search-providers.test.mjs
+@@ -507,6 +507,35 @@ test("SearXNG base URL allows configured loopback without global SSRF allow rang
+ 	}
+ });
+ 
++test("SearXNG forwards category and names failed engines on an empty response", async () => {
++	const home = await mkdtemp(join(tmpdir(), "pi-web-access-searxng-category-"));
++	const child = runChild(`
++		const { writeFileSync } = await import("node:fs");
++		writeFileSync(${JSON.stringify(home)} + "/web-search.json", JSON.stringify({ searxngBaseUrl: "http://127.0.0.1:8888" }));
++		const calls = [];
++		let body = { results: [{ title: "Paper", url: "https://example.org/paper", content: "abstract" }] };
++		globalThis.fetch = async (url) => {
++			calls.push(String(url));
++			return new Response(JSON.stringify(body), { status: 200 });
++		};
++		const { search } = await import(${JSON.stringify(searchModuleUrl)});
++		const found = await search("protein folding", { provider: "searxng", category: "science" });
++		body = { results: [], answers: [], unresponsive_engines: [["google cse", "Too many requests"], ["yandex", "timeout"]] };
++		let error;
++		try { await search("protein folding", { provider: "searxng" }); } catch (err) { error = err.message; }
++		console.log(JSON.stringify({ calls, found: found.results, error }));
++	`, {
++		HOME: home,
++		USERPROFILE: home,
++		PI_CODING_AGENT_DIR: home,
++	});
++	assert.equal(child.status, 0, child.stderr);
++	const output = JSON.parse(child.stdout.trim());
++	assert.equal(output.calls[0], "http://127.0.0.1:8888/search?q=protein+folding&format=json&categories=science");
++	assert.equal(output.found[0].url, "https://example.org/paper");
++	assert.match(output.error, /engines failed: google cse \(Too many requests\), yandex \(timeout\)/);
++});
++
+ test("SearXNG keeps the loopback exemption on the configured origin and blocks a pivot to another loopback service", async () => {
+ 	const home = await mkdtemp(join(tmpdir(), "pi-web-access-searxng-pivot-"));
+ 	const child = runChild(`

@@ -14,6 +14,7 @@
       claude-code.enable = true;
       codex.enable = true;
       mcp.enable = true;
+      pi.enable = true;
       t3code.enable = true;
     };
 
