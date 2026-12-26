@@ -46,6 +46,7 @@
       dictd.enable = true;
       ocak.enable = true;
       onedrive.enable = true;
+      searxng.enable = true;
     };
 
     system = {
