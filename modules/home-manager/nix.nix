@@ -20,6 +20,12 @@ in
       nh
     ];
 
+    nix.gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 14d";
+    };
+
     # Apply overlays
     nixpkgs.overlays = [
       inputs.self.overlays.packages
