@@ -22,6 +22,7 @@ in
     # Apply overlays
     nixpkgs.overlays = [
       inputs.self.overlays.packages
+      inputs.self.overlays.patches
     ];
   };
 }

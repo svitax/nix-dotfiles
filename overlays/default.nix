@@ -2,7 +2,7 @@
 let
   inherit (inputs.nixpkgs) lib;
 
-  packagesDir = inputs.self + /packages;
+  packagesDir = ../packages;
 
   isPackage =
     dir: name: type:
@@ -18,9 +18,15 @@ let
       value = callPackage (dir + "/${name}") { };
     }) (lib.filterAttrs (isPackage dir) (builtins.readDir dir));
 
-  packageSets = lib.filterAttrs (
-    name: type: type == "directory" && !isPackage packagesDir name type
-  ) (builtins.readDir packagesDir);
+  hasPatches = name: builtins.pathExists (packagesDir + "/${name}/patches");
+
+  folders = lib.filterAttrs (name: type: type == "directory" && !isPackage packagesDir name type) (
+    builtins.readDir packagesDir
+  );
+
+  packageSets = lib.filterAttrs (name: _: !hasPatches name) folders;
+
+  patchedPackages = lib.filterAttrs (name: _: hasPatches name) folders;
 in
 {
   # Custom packages from packages/ directory
@@ -51,7 +57,18 @@ in
     ) packageSets;
 
   # Patches to packages
-  # patches = final: prev: {}
+  patches =
+    _final: prev:
+    builtins.mapAttrs (
+      name: _:
+      prev.${name}.overrideAttrs (old: {
+        patches =
+          (old.patches or [ ])
+          ++ map (file: packagesDir + "/${name}/patches/${file}") (
+            builtins.attrNames (builtins.readDir (packagesDir + "/${name}/patches"))
+          );
+      })
+    ) patchedPackages;
 
   # Unstable nixpkgs
   unstable-packages = final: _prev: {
