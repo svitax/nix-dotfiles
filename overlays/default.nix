@@ -12,15 +12,15 @@ let
       lib.hasSuffix ".nix" name;
 
   packagesIn =
-    callPackage: dir: args:
+    callPackage: dir:
     lib.mapAttrs' (name: _: {
       name = lib.removeSuffix ".nix" name;
-      value = callPackage (dir + "/${name}") args;
+      value = callPackage (dir + "/${name}") { };
     }) (lib.filterAttrs (isPackage dir) (builtins.readDir dir));
 
-  packageSets = removeAttrs (lib.filterAttrs (
+  packageSets = lib.filterAttrs (
     name: type: type == "directory" && !isPackage packagesDir name type
-  ) (builtins.readDir packagesDir)) [ "emacs-packages" ];
+  ) (builtins.readDir packagesDir);
 in
 {
   # Custom packages from packages/ directory
@@ -37,32 +37,18 @@ in
           (upstream ? version && pkg ? version && final.lib.versionAtLeast upstream.version pkg.version)
           "nixpkgs ${name} is at ${upstream.version} (>= local ${pkg.version}); consider removing it from packages/"
           pkg;
-
-      # Add custom packages from packages/emacs-packages to the epkgs set
-      emacsPackagesFor =
-        emacs:
-        (prev.emacsPackagesFor emacs).overrideScope (
-          efinal: eprev:
-          packagesIn efinal.callPackage (packagesDir + "/emacs-packages") {
-            inherit (final) lib pkgs;
-            epkgs = efinal;
-          }
-        );
     in
-    builtins.mapAttrs warnOutdated (packagesIn final.callPackage packagesDir { })
+    builtins.mapAttrs warnOutdated (packagesIn final.callPackage packagesDir)
     // lib.mapAttrs (
       name: _:
       let
         dir = packagesDir + "/${name}";
       in
       if prev ? ${name} then
-        prev.${name}.overrideScope (sfinal: _: packagesIn sfinal.callPackage dir { })
+        prev.${name}.overrideScope (sfinal: _: packagesIn sfinal.callPackage dir)
       else
-        packagesIn final.callPackage dir { }
-    ) packageSets
-    // {
-      inherit emacsPackagesFor;
-    };
+        packagesIn final.callPackage dir
+    ) packageSets;
 
   # Patches to packages
   # patches = final: prev: {}
