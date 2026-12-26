@@ -1,0 +1,55 @@
+diff -ru a/crates/ocak-server/src/tools.rs b/crates/ocak-server/src/tools.rs
+--- a/crates/ocak-server/src/tools.rs
++++ b/crates/ocak-server/src/tools.rs
+@@ -578,10 +578,15 @@
+                 }
+             }
+         }
++        let kept_reasoning = (role == "assistant" && dialect == ToolDialect::Atem)
++            .then(|| m.get("reasoning_content").or_else(|| m.get("reasoning")).and_then(|v| v.as_str()))
++            .flatten()
++            .map(str::to_string);
+         out.push(ChatMessage {
+             role: role.to_string(),
+             content,
+             tool_calls: structured_calls,
++            reasoning: kept_reasoning,
+             ..Default::default()
+         });
+     }
+@@ -702,10 +707,12 @@
+             reasoning.push((out.len(), crate::vision::clean_text(&thinking)));
+         }
+         if !had_results || !content.is_empty() || !structured_calls.is_empty() {
++            let kept_reasoning = (role == "assistant" && dialect == ToolDialect::Atem && !thinking.is_empty()).then_some(thinking);
+             out.push(ChatMessage {
+                 role,
+                 content,
+                 tool_calls: structured_calls,
++                reasoning: kept_reasoning,
+                 ..Default::default()
+             });
+         }
+diff -ru a/crates/ocak-tok/src/template.rs b/crates/ocak-tok/src/template.rs
+--- a/crates/ocak-tok/src/template.rs
++++ b/crates/ocak-tok/src/template.rs
+@@ -99,6 +99,9 @@
+     /// Name of the tool a `tool` message answers.
+     #[serde(default)]
+     pub tool_name: Option<String>,
++    /// Reasoning the client sent back with an earlier assistant turn, for templates that replay it.
++    #[serde(default)]
++    pub reasoning: Option<String>,
+ }
+ 
+ impl ChatMessage {
+@@ -699,6 +702,9 @@
+                 let mut o = serde_json::Map::new();
+                 o.insert("role".into(), role.into());
+                 o.insert("content".into(), content.into());
++                if let Some(r) = &m.reasoning {
++                    o.insert("reasoning_content".into(), sanitize_content(role, r).into());
++                }
+                 if !m.tool_calls.is_empty() {
+                     let calls: Vec<serde_json::Value> = m
+                         .tool_calls
