@@ -30,6 +30,7 @@ in
           "${pkgs.piPackages.pi-web-access}/lib/node_modules/pi-web-access"
           "${pkgs.piPackages.pi-claude-bridge}/lib/node_modules/pi-claude-bridge"
         ];
+        skills = [ "${pkgs.open-pstack}/plugins/pstack/skills" ];
         compaction.modelOverrides."ocak/muse-glimmer-1.5".reserveTokens = 65536;
       };
       models.providers.ocak = {
@@ -60,6 +61,7 @@ in
     home.file.".pi/agent/web-search.json".source = ./web-search.json;
 
     home.file.".pi/agent/claude-bridge.json".source = ./claude-bridge.json;
+    home.file.".pi/agent/pstack-models.md".source = ./pstack-models.md;
 
     home.activation.piAuth = lib.hm.dag.entryAfter [ "linkGeneration" ] (
       lib.hm.generators.mkImpureConfigMerger {

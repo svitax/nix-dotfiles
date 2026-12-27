@@ -1,0 +1,230 @@
+docs(pi): support a pi parent in T3 Code
+
+Add pi to the parent-harness tables and lists the way the Grok and Antigravity CLI parents are added, and route every pi lane through T3 host.
+
+
+diff --git a/plugins/pstack/skills/poteto-mode/SKILL.md b/plugins/pstack/skills/poteto-mode/SKILL.md
+index 13d8966..b73ebeb 100644
+--- a/plugins/pstack/skills/poteto-mode/SKILL.md
++++ b/plugins/pstack/skills/poteto-mode/SKILL.md
+@@ -9,7 +9,7 @@ Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's a
+ 
+ ## Platform Adaptation
+ 
+-These skills share one tree across Claude Code, Codex, Grok, and the standalone Antigravity CLI. Read [`references/provider-dispatch.md`](references/provider-dispatch.md) whenever a configured role launches. It defines the provider-qualified model descriptors, native/external route table, launcher, isolation, receipts, and dropout policy. Children never choose routes. When a skill names a Claude tool or built-in skill (`run`, `verify`, `plugin-dev:skill-development`), read [`references/codex-tools.md`](references/codex-tools.md) for the Codex equivalent. On Claude Code, read its [Waits on Claude Code](references/codex-tools.md#waits-on-claude-code) section before any wait.
++These skills share one tree across Claude Code, Codex, Grok, the standalone Antigravity CLI, and pi inside T3 Code. Read [`references/provider-dispatch.md`](references/provider-dispatch.md) whenever a configured role launches. It defines the provider-qualified model descriptors, native/external route table, launcher, isolation, receipts, and dropout policy. Children never choose routes. When a skill names a Claude tool or built-in skill (`run`, `verify`, `plugin-dev:skill-development`), read [`references/codex-tools.md`](references/codex-tools.md) for the Codex equivalent. On Claude Code, read its [Waits on Claude Code](references/codex-tools.md#waits-on-claude-code) section before any wait.
+ 
+ ## Non-negotiables
+ 
+@@ -84,7 +84,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
+ 
+ ## Subagents
+ 
+-For `inherit-parent`, `auto`, or an unconfigured native ad-hoc helper, prefer `poteto-agent`. The chat that receives `/poteto-mode` runs the playbook. Never spawn a `poteto-agent` to run the playbook itself. A provider-qualified role instead follows provider dispatch: Claude's shipped frontier agent definitions select the model alias and requested effort, and Codex passes both to `spawn_agent`. On a Grok parent, `inherit-parent` and `auto` call `spawn_subagent` with `subagent_type: pstack:poteto-agent`, and every explicit descriptor, including every Grok descriptor, runs through the deterministic launcher with `--parent grok`. On an Antigravity CLI parent, `inherit-parent` and `auto` call `invoke_subagent` with `TypeName: poteto-agent`, and every explicit descriptor runs through the launcher with `--parent agy`. Every other provider runs through the deterministic launcher. Routed workflow skills set the task and access mode. Do not override their choices.
++For `inherit-parent`, `auto`, or an unconfigured native ad-hoc helper, prefer `poteto-agent`. The chat that receives `/poteto-mode` runs the playbook. Never spawn a `poteto-agent` to run the playbook itself. A provider-qualified role instead follows provider dispatch: Claude's shipped frontier agent definitions select the model alias and requested effort, and Codex passes both to `spawn_agent`. On a Grok parent, `inherit-parent` and `auto` call `spawn_subagent` with `subagent_type: pstack:poteto-agent`, and every explicit descriptor, including every Grok descriptor, runs through the deterministic launcher with `--parent grok`. On an Antigravity CLI parent, `inherit-parent` and `auto` call `invoke_subagent` with `TypeName: poteto-agent`, and every explicit descriptor runs through the launcher with `--parent agy`. On a pi parent in T3 Code, every lane goes through `delegate_task` as [T3 host](references/provider-dispatch.md#t3-host) says. Every other provider runs through the deterministic launcher. Routed workflow skills set the task and access mode. Do not override their choices.
+ 
+ **Defaults for every delegation.** Start independent lanes together. In the main session, run a steer or resume of a running agent in the background too, because a foreground call holds your turn while other reports wait; a Claude Code subagent waits as [Waits on Claude Code](references/codex-tools.md#waits-on-claude-code) says. Use file pointers rather than inlined dumps, preserve only the tools or MCPs the task needs, and assign every writer a worktree or unique output directory. `/setup-pstack` configures the descriptor per role. A role without a sheet line uses its [role default](references/model-catalog.md#role-defaults); the panel roles default to one model from each of three providers. Each code playbook's configured model comes from its line (`feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`). Prose and judgment read `judgment and prose`, and trivial mechanical edits read `swarm workers`. `inherit-parent` and `auto` use the parent model natively and reduce provider diversity when used in a panel. If the sheet has no `# defaults: 3` line, an older setup wrote it. Keep honoring its lines, and tell the user once per session to rerun `/setup-pstack`.
+ 
+diff --git a/plugins/pstack/skills/poteto-mode/references/codex-tools.md b/plugins/pstack/skills/poteto-mode/references/codex-tools.md
+index 3ad48e4..611cd4a 100644
+--- a/plugins/pstack/skills/poteto-mode/references/codex-tools.md
++++ b/plugins/pstack/skills/poteto-mode/references/codex-tools.md
+@@ -1,16 +1,17 @@
+ # Codex tool mapping for pstack
+ 
+-pstack skills retain Claude Code tool language (`Skill`, `Agent`, `AskUserQuestion`) in shared prose. On Codex the files are the same; only those tool names resolve differently. Model execution is not translated here. Read [`provider-dispatch.md`](provider-dispatch.md) for the parent-owned Claude/Codex/Grok/Antigravity CLI route table and provider-qualified descriptors. In a T3 Code session under either app, its [T3 host](provider-dispatch.md#t3-host) section routes each lane. This file's subagent, background, and wait mappings apply only to a lane it gives the standalone route. In a T3 session, the [T3 tools](provider-dispatch.md#t3-tools) table maps pull request, CI, scheduling, visual and browser actions to T3's tools.
++pstack skills retain Claude Code tool language (`Skill`, `Agent`, `AskUserQuestion`) in shared prose. On Codex the files are the same; only those tool names resolve differently. Model execution is not translated here. Read [`provider-dispatch.md`](provider-dispatch.md) for the parent-owned Claude/Codex/Grok/Antigravity CLI route table and provider-qualified descriptors. In a T3 Code session under Claude Code, Codex, or pi, its [T3 host](provider-dispatch.md#t3-host) section routes each lane. This file's subagent, background, and wait mappings apply only to a lane it gives the standalone route. In a T3 session, the [T3 tools](provider-dispatch.md#t3-tools) table maps pull request, CI, scheduling, visual and browser actions to T3's tools.
+ 
+ ## Harness config homes
+ 
+-Resolve the current parent's config home once: Claude Code uses nonempty `CLAUDE_CONFIG_DIR`, otherwise `$HOME/.claude`; Codex uses nonempty `CODEX_HOME`, otherwise `$HOME/.codex`; Grok uses nonempty `GROK_HOME`, otherwise `$HOME/.grok`; the standalone Antigravity CLI (`agy`) uses nonempty `AGY_CONFIG_DIR`, otherwise `$HOME/.gemini/config`. The equivalent quoted shell expressions are:
++Resolve the current parent's config home once: Claude Code uses nonempty `CLAUDE_CONFIG_DIR`, otherwise `$HOME/.claude`; Codex uses nonempty `CODEX_HOME`, otherwise `$HOME/.codex`; Grok uses nonempty `GROK_HOME`, otherwise `$HOME/.grok`; the standalone Antigravity CLI (`agy`) uses nonempty `AGY_CONFIG_DIR`, otherwise `$HOME/.gemini/config`; pi uses nonempty `PI_CODING_AGENT_DIR`, otherwise `$HOME/.pi/agent`. The equivalent quoted shell expressions are:
+ 
+ ```bash
+ "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+ "${CODEX_HOME:-$HOME/.codex}"
+ "${GROK_HOME:-$HOME/.grok}"
+ "${AGY_CONFIG_DIR:-$HOME/.gemini/config}"
++"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+ ```
+ 
+ Empty and unset variables both select the default. Preserve spaces in the resolved path by quoting shell file operands. In shared instructions, `<config-home>` means this resolved parent-specific directory, not literal text to write. Use that same home for setup's sheet and integration writes, snapshots, restoration, and readback.
+@@ -66,6 +67,9 @@ Reflect never edits a skill inside the plugin cache, `<config-home>/plugins/cach
+ | Codex | `.agents/skills/<skill>/` | `$HOME/.agents/skills/<skill>/` |
+ | Grok | `.grok/skills/<skill>/` | `<config-home>/skills/<skill>/` |
+ | Antigravity CLI | `.agents/skills/<skill>/` | `<config-home>/skills/<skill>/` (manual user install only, if supported by this CLI) |
++| pi | `.pi/skills/<skill>/` | `<config-home>/skills/<skill>/` |
++
++On pi, the plugin's skills already register under their plain names, and pi keeps only the first skill it finds for a name. Give the copy a new frontmatter `name`, such as `<skill>-local`, say which name the user should call, and rewrite its relative links as the next paragraph says.
+ 
+ On Claude Code, Codex, and Grok, the copy registers under its plain name beside the plugin's `pstack:<skill>`, and does not replace it. In the copy, rewrite each relative link that leaves the skill folder, such as `../poteto-mode/`, to the absolute path of that folder in the installed plugin.
+ 
+@@ -73,24 +77,26 @@ On Antigravity CLI, an agent edits only the project copy. Ask before widening a
+ 
+ ## Tool actions
+ 
+-| pstack / Claude action | Codex equivalent | Grok equivalent | Antigravity CLI equivalent |
+-|------------------------|------------------|-----------------|----------------------------|
+-| Read a file | `shell` (`cat`, `head`, `tail`) | `read_file` | `read_file` |
+-| Create / edit / delete a file | `apply_patch` | `search_replace` | `write_file`, `edit_file`; delete through `run_command` |
+-| Run a shell command | `shell` | `run_terminal_command` | `run_command` |
+-| Search file contents / find files | `shell` (`rg`, `grep`, `find`, `ls`) | `grep`, `list_dir` | `run_command` (`rg`, `grep`, `find`, `ls`) |
+-| Fetch a URL | `shell` with `curl` / `wget` | `web_fetch` | `run_command` with `curl` |
+-| Search the web | `web_search` | `web_search` | `search_web` |
+-| Invoke a skill (the `Skill` tool, `/command`) | Skills load natively. Follow the instructions presented. | Skills load natively. Follow the instructions presented. | Skills load natively; `read_file` the installed `SKILL.md` when asked to load one by name. |
+-| `paths` frontmatter scopes automatic loading | Claude Code only. On Codex, invoke `pstack:typescript-best-practices` by name. | Invoke `pstack:typescript-best-practices` by name. | Invoke `typescript-best-practices` by name. |
+-| Dispatch a subagent (the `Agent`/`Task` tool) | `spawn_agent` | `spawn_subagent` with `subagent_type: pstack:poteto-agent` | `invoke_subagent` with `TypeName: poteto-agent` |
+-| Dispatch N parallel subagents in one turn | N `spawn_agent` calls in one response | N `spawn_subagent` calls in one response | N `invoke_subagent` calls in one response |
+-| Wait for a subagent result | `wait_agent` | `get_command_or_subagent_output`, as [Waits on Grok](#waits-on-grok) says | Reactive wakeup, as [Waits on Antigravity](#waits-on-antigravity) says |
+-| Track tasks (the todolist / `TodoWrite`) | Use `update_plan` when exposed; otherwise keep a short checklist in the conversation. | `todo_write` | `update_steps` |
+-| Ask the human a fixed-choice question (`AskUserQuestion`) | Use a structured question tool when exposed; otherwise ask in plain text. | `ask_user_question` | `ask_question` |
++| pstack / Claude action | Codex equivalent | Grok equivalent | Antigravity CLI equivalent | pi equivalent |
++|------------------------|------------------|-----------------|----------------------------|-------------|
++| Read a file | `shell` (`cat`, `head`, `tail`) | `read_file` | `read_file` | `read` |
++| Create / edit / delete a file | `apply_patch` | `search_replace` | `write_file`, `edit_file`; delete through `run_command` | `write`, `edit`; delete through `bash` |
++| Run a shell command | `shell` | `run_terminal_command` | `run_command` | `bash` |
++| Search file contents / find files | `shell` (`rg`, `grep`, `find`, `ls`) | `grep`, `list_dir` | `run_command` (`rg`, `grep`, `find`, `ls`) | `grep`, `find`, `ls` |
++| Fetch a URL | `shell` with `curl` / `wget` | `web_fetch` | `run_command` with `curl` | `fetch_content` when an extension provides it; otherwise `bash` with `curl` |
++| Search the web | `web_search` | `web_search` | `search_web` | `web_search` when an extension provides it |
++| Invoke a skill (the `Skill` tool, `/command`) | Skills load natively. Follow the instructions presented. | Skills load natively. Follow the instructions presented. | Skills load natively; `read_file` the installed `SKILL.md` when asked to load one by name. | Skills register under their plain names; `read` the listed `SKILL.md` when asked to load one by name, or the user runs `/skill:<skill>`. |
++| `paths` frontmatter scopes automatic loading | Claude Code only. On Codex, invoke `pstack:typescript-best-practices` by name. | Invoke `pstack:typescript-best-practices` by name. | Invoke `typescript-best-practices` by name. | Invoke `typescript-best-practices` by name. |
++| Dispatch a subagent (the `Agent`/`Task` tool) | `spawn_agent` | `spawn_subagent` with `subagent_type: pstack:poteto-agent` | `invoke_subagent` with `TypeName: poteto-agent` | T3's `delegate_task`, as [Waits on pi](#waits-on-pi) says |
++| Dispatch N parallel subagents in one turn | N `spawn_agent` calls in one response | N `spawn_subagent` calls in one response | N `invoke_subagent` calls in one response | N `delegate_task` calls in one response |
++| Wait for a subagent result | `wait_agent` | `get_command_or_subagent_output`, as [Waits on Grok](#waits-on-grok) says | Reactive wakeup, as [Waits on Antigravity](#waits-on-antigravity) says | T3 wakeup, as [Waits on pi](#waits-on-pi) says |
++| Track tasks (the todolist / `TodoWrite`) | Use `update_plan` when exposed; otherwise keep a short checklist in the conversation. | `todo_write` | `update_steps` | Keep a short checklist in the conversation. |
++| Ask the human a fixed-choice question (`AskUserQuestion`) | Use a structured question tool when exposed; otherwise ask in plain text. | `ask_user_question` | `ask_question` | Ask in plain text. |
+ 
+ The Antigravity CLI column is measured on `agy` 1.5.30 through its ACP server.
+ 
++The pi column is measured on pi-coding-agent 1.10.0 inside T3 Code. pstack supports a pi parent only in T3 Code, because pi has no subagent tool and the runner has no `--parent pi`. [T3 host](provider-dispatch.md#t3-host) routes every lane. T3 tools other than `delegate_task`, `orchestrator_capabilities`, and `task_status` load through `tool_search` first, and their names may carry a server prefix such as `mcp__t3-code__`. Pi runs no session-start hook, so the user starts poteto-mode with `/skill:poteto-mode` or by asking for it.
++
+ For predictable native subagent dispatch, enable stable multi-agent V2 in `<config-home>/config.toml`, using Codex's [config-home rule](#harness-config-homes):
+ 
+ ```toml
+@@ -111,6 +117,7 @@ poteto-mode's Subagents section sets the Claude-specific default `subagent_type:
+ - There is no `comment-sicko` subagent type either. The **no-comments** skill spawns it on Claude Code; on Codex dispatch a `spawn_agent` whose instructions tell it to read `agents/comment-sicko.md` in full first.
+ - On Grok, the pstack subagent types are `pstack:poteto-agent` and `pstack:comment-sicko`. The Grok manifest does not offer the `pstack-<family>-<effort>` Claude lane agents.
+ - On Antigravity CLI, the plugin's subagent types are `poteto-agent` and `comment-sicko`, passed as `invoke_subagent`'s `TypeName`. The Claude lane agents live outside `agents/`, so `agy` does not load them.
++- On pi, there are no subagent types. Every lane is a T3 `delegate_task`, and a `poteto-agent` or `comment-sicko` lane's kickoff names its file to read first, such as `agents/comment-sicko.md`.
+ - A Claude Code native lane cannot start agents: each `claude-agents/pstack-*.md` lane disallows `Agent` and `Task`.
+ - Claude Code runs every subagent on this machine, so the **swarm** skill's workers and the fan-out playbooks (`autopilot-full`, `autopilot-stack`) isolate writers with worktrees. The same holds on Codex.
+ - Keep the rest of the policy unchanged. Pass file pointers not inlined context, give each worker its own worktree or branch when they write, review every subagent's diff yourself.
+@@ -144,25 +151,33 @@ poteto-mode's Subagents section sets the Claude-specific default `subagent_type:
+ - Writers and read-only: pass a prepared worktree path in `Prompt` with `Workspace: "inherit"`. Use `Workspace: "share"` or `"branch"` only where the calling skill permits a harness-created checkout. Read-only on a native `poteto-agent` lane is advisory: add `"Do not edit files."` to its task and record it as advisory.
+ - Children are depth one for pstack. A child returns any further delegation it needs to the parent.
+ 
++## Waits on pi
++
++- Lanes: pi has no native subagent tool and no background shell for the launcher. Every lane, `inherit-parent` and `auto` included, is a `delegate_task` call as [T3 host](provider-dispatch.md#t3-host) says. Start independent lanes in one response and retain each `taskId`.
++- Waiting: a lane started with `mode: "async"`, or a `wait` that timed out, is still running. T3 wakes the parent when it finishes. Follow each result's `next`, never poll `task_status`, and never cancel a lane because it runs long. Check each finished lane against T3 host's completion rules.
++- Cancelling: `task_cancel` with the retained `taskId`, only on affirmative evidence that the lane should stop.
++- Writers and read-only: follow the T3 route rules in [T3 host](provider-dispatch.md#t3-host).
++- Children are depth one for pstack. A child returns any further delegation it needs to the parent.
++
+ ## Models and providers
+ 
+-Do not replace every configured entry with a Codex model. `/setup-pstack` writes portable descriptors, such as the [role defaults](model-catalog.md#role-defaults). In a Codex parent, only `codex:*` is native. Route Claude and Grok descriptors through the external launcher exactly as `provider-dispatch.md` specifies. In a Grok parent, only `inherit-parent` and `auto` use `spawn_subagent`. Every explicit descriptor, including every `grok:*` descriptor, uses the runner with `--parent grok`. In an Antigravity CLI parent, only `inherit-parent` and `auto` use `invoke_subagent`. Every explicit descriptor, including every `agy:*` descriptor, uses the runner with `--parent agy`. The runner still rejects a Claude provider from a Claude parent and a Codex provider from a Codex parent. The default panel runs one model from each of three providers and contains no older GPT or Claude substitute.
++Do not replace every configured entry with a Codex model. `/setup-pstack` writes portable descriptors, such as the [role defaults](model-catalog.md#role-defaults). In a Codex parent, only `codex:*` is native. Route Claude and Grok descriptors through the external launcher exactly as `provider-dispatch.md` specifies. In a Grok parent, only `inherit-parent` and `auto` use `spawn_subagent`. Every explicit descriptor, including every `grok:*` descriptor, uses the runner with `--parent grok`. In an Antigravity CLI parent, only `inherit-parent` and `auto` use `invoke_subagent`. Every explicit descriptor, including every `agy:*` descriptor, uses the runner with `--parent agy`. In a pi parent, every descriptor routes through T3, and a lane T3 cannot run is a dropout. The runner still rejects a Claude provider from a Claude parent and a Codex provider from a Codex parent. The default panel runs one model from each of three providers and contains no older GPT or Claude substitute.
+ 
+ ## Claude built-in skills pstack references
+ 
+ Some triggers name skills that ship with Claude Code, not pstack. They do not exist on Codex. Substitute the behavior:
+ 
+-| Claude built-in named in pstack | On Codex | On Antigravity CLI |
+-|---------------------------------|----------|--------------------|
+-| `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `shell` and observe the real output. | Run the app through `run_command` and observe the real output. |
+-| `verify` (drive a UI to confirm a fix) | Drive the UI with whatever automation you have, or hand the user a concrete manual check. Do not claim done without observing the artifact. | Same as Codex. |
+-| `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Follow your platform's skill-authoring guidance; the `writing-skills` skill if present. Keep `name` + `description` frontmatter and progressive disclosure. | Same as Codex. |
+-| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Codex has no `loop` skill. Re-run the step yourself on a cadence, or use a Codex scheduled task if available. In a T3 session, use `schedule_task` as [T3 tools](provider-dispatch.md#t3-tools) says. | Use the `schedule` tool for a recurring or one-time run. |
++| Claude built-in named in pstack | On Codex | On Antigravity CLI | On pi |
++|---------------------------------|----------|--------------------|-------|
++| `run` (drive a CLI/TUI to see a change work) | Run the app yourself via `shell` and observe the real output. | Run the app through `run_command` and observe the real output. | Run the app through `bash` and observe the real output. |
++| `verify` (drive a UI to confirm a fix) | Drive the UI with whatever automation you have, or hand the user a concrete manual check. Do not claim done without observing the artifact. | Same as Codex. | Same as Codex. |
++| `plugin-dev:skill-development` (Claude's SKILL.md authoring guidance) | Follow your platform's skill-authoring guidance; the `writing-skills` skill if present. Keep `name` + `description` frontmatter and progressive disclosure. | Same as Codex. | Same as Codex. |
++| `loop` (recurring/self-paced re-invocation, used by `babysit`) | Codex has no `loop` skill. Re-run the step yourself on a cadence, or use a Codex scheduled task if available. In a T3 session, use `schedule_task` as [T3 tools](provider-dispatch.md#t3-tools) says. | Use the `schedule` tool for a recurring or one-time run. | Use T3's `schedule_task` as [T3 tools](provider-dispatch.md#t3-tools) says. |
+ 
+ ## Vendored scripts
+ 
+-`skills/poteto-mode/scripts/` ships the `watch-pr` PR watcher, `worktree-audit.sh`, and `runner/pstack-runner`. They are plain bun and bash, so they run the same on Codex; invoke them through `shell`. The external runner additionally needs the assigned provider's executable, such as `claude`, `codex`, `grok`, or `agy`, already authenticated. It rejects a Codex provider when Codex is the parent because that lane belongs on native `spawn_agent`. It rejects a Claude provider when Claude Code is the parent for the same reason. A Grok parent runs every explicit Grok descriptor through the runner, and an Antigravity CLI parent runs every explicit `agy` descriptor through it. The other scripts need `bun`, `gh` (or Origin's `origin` CLI where the playbook resolves it), and (for `worktree-audit.sh`) `jq` and `rg`. `worktree-audit.sh` reads Claude Code transcripts under `~/.claude/projects/`; point it at your runtime's transcript directory instead when you run it elsewhere.
++`skills/poteto-mode/scripts/` ships the `watch-pr` PR watcher, `worktree-audit.sh`, and `runner/pstack-runner`. They are plain bun and bash, so they run the same on Codex; invoke them through `shell`. The external runner additionally needs the assigned provider's executable, such as `claude`, `codex`, `grok`, or `agy`, already authenticated. It rejects a Codex provider when Codex is the parent because that lane belongs on native `spawn_agent`. It rejects a Claude provider when Claude Code is the parent for the same reason. A Grok parent runs every explicit Grok descriptor through the runner, and an Antigravity CLI parent runs every explicit `agy` descriptor through it. A pi parent never calls the runner. The other scripts need `bun`, `gh` (or Origin's `origin` CLI where the playbook resolves it), and (for `worktree-audit.sh`) `jq` and `rg`. `worktree-audit.sh` reads Claude Code transcripts under `~/.claude/projects/`; point it at your runtime's transcript directory instead when you run it elsewhere.
+ 
+ ## Instructions file
+ 
+-Where a pstack skill says "your instructions file", on Codex that is `AGENTS.md` (project root, plus `<config-home>/AGENTS.md` global). On Claude Code it is `CLAUDE.md` (project root, plus `<config-home>/CLAUDE.md` global). On Antigravity CLI it is the workspace's `AGENTS.md` or `GEMINI.md`, plus `<config-home>/GEMINI.md` global; never put the model sheet there. Resolve the global directory with the [config-home rule](#harness-config-homes).
++Where a pstack skill says "your instructions file", on Codex that is `AGENTS.md` (project root, plus `<config-home>/AGENTS.md` global). On Claude Code it is `CLAUDE.md` (project root, plus `<config-home>/CLAUDE.md` global). On Antigravity CLI it is the workspace's `AGENTS.md` or `GEMINI.md`, plus `<config-home>/GEMINI.md` global; never put the model sheet there. On pi it is `AGENTS.md` (project root, plus `<config-home>/AGENTS.md` global). Resolve the global directory with the [config-home rule](#harness-config-homes).
+diff --git a/plugins/pstack/skills/poteto-mode/references/provider-dispatch.md b/plugins/pstack/skills/poteto-mode/references/provider-dispatch.md
+index 64e4afa..cb17818 100644
+--- a/plugins/pstack/skills/poteto-mode/references/provider-dispatch.md
++++ b/plugins/pstack/skills/poteto-mode/references/provider-dispatch.md
+@@ -34,11 +34,13 @@ A Grok parent reads its model sheet from `<config-home>/rules/pstack-models.md`,
+ 
+ An Antigravity CLI parent reads its model sheet from `<config-home>/rules/pstack-models.md` only, with the metadata header and validation rules in [Antigravity CLI home and sheet](codex-tools.md#antigravity-cli-home-and-sheet). `agy` loads that rule into each new session. An invalid present sheet is a visible stop; role defaults fill only missing rows or a missing file.
+ 
++pstack supports a pi parent only in [T3](#t3-host). Pi loads no model sheet into the session, so the parent reads `<config-home>/pstack-models.md` with `read` once per parent run, before its first fan-out. An invalid present sheet is a visible stop; role defaults fill only missing rows or a missing file.
++
+ `inherit-parent` and `auto` remain aliases. Outside [T3](#t3-host), they use the parent's current model and effort through its native subagent primitive. In a panel they still consume one lane, but they reduce provider diversity; say so in the synthesis record.
+ 
+ ## T3 host
+ 
+-A T3 Code parent records two facts once, before fan-out: the orchestration harness is T3, and the model runtime is the app running the session, Claude Code or Codex. The parent is on T3 when its own instructions name T3 Code and T3's orchestration tools respond. `T3CODE_THREAD_ID` only corroborates; a marker without working tools is a visible failure, not a T3 parent. T3 owns delegation, worktrees, and lifecycle. The runtime owns skill loading, the config home, and the model sheet. Pstack still chooses each role's provider, model, and effort, and T3's instructions govern waiting, cancellation, and re-review.
++A T3 Code parent records two facts once, before fan-out: the orchestration harness is T3, and the model runtime is the app running the session, Claude Code, Codex, or pi. The parent is on T3 when its own instructions name T3 Code and T3's orchestration tools respond. `T3CODE_THREAD_ID` only corroborates; a marker without working tools is a visible failure, not a T3 parent. T3 owns delegation, worktrees, and lifecycle. The runtime owns skill loading, the config home, and the model sheet. Pstack still chooses each role's provider, model, and effort, and T3's instructions govern waiting, cancellation, and re-review.
+ 
+ Read `orchestrator_capabilities` once per parent run and keep the snapshot. Route each normalized descriptor in this order:
+ 
+@@ -53,23 +55,24 @@ Read `orchestrator_capabilities` once per parent run and keep the snapshot. Rout
+    | `opencode` | `opencode` |
+    | `agy` | `antigravity` |
+    | `muse` | `muse` |
++   | `pi` | `pi` |
+ 
+    A provider missing from the table has no T3 driver and takes the standalone route.
+-2. Standalone route: any other lane takes the route a standalone parent of the same runtime gives it in the [route table](model-catalog.md#routes): the runtime's native subagent for its own provider, and otherwise the external runner with `--parent` set to the runtime.
++2. Standalone route: any other lane takes the route a standalone parent of the same runtime gives it in the [route table](model-catalog.md#routes): the runtime's native subagent for its own provider, and otherwise the external runner with `--parent` set to the runtime. A pi runtime has no standalone route, so its lane with no qualifying T3 instance is a named dropout.
+ 3. A lane neither route can run is a named dropout. Never lower the effort or pick another model.
+ 
+ Pick the instance and the effort option from the snapshot, never from a fixed list of instance names or option keys:
+ 
+ - A candidate is a provider whose `driverKind` is the lane's row in the table, with `canRunChildTask: true` and empty `constraints`. When its `driverKind` differs from that of the `inheritedProviderInstanceId` instance, it also needs `canRunCrossProviderChildTask: true`.
+ - Match only by `driverKind`. The `codex` instance also lists Claude, Gemini and Muse models, and Muse rejects every call made through the Codex driver.
+-- A candidate must list the resolved model ID in its `models`. That ID is the normalized descriptor's model, or the revision a rolling alias resolves to. Never use the CLI model that the catalog's effort-in-the-model-ID table gives for an effort.
+-- The model's effort option is the entry in its `options` whose `id` is `effort`, `reasoningEffort` or `thought_level`. A candidate qualifies only when that option's `values` list the requested effort exactly. A value of `ultrathink` does not list `ultra`. Effort `default` qualifies on any candidate that lists the model.
++- A candidate must list the resolved model ID in its `models`. That ID is the normalized descriptor's model, or the revision a rolling alias resolves to. The unfiltered `orchestrator_capabilities` list omits models, so search it for that ID before treating it as missing. Never use the CLI model that the catalog's effort-in-the-model-ID table gives for an effort.
++- The model's effort option is the entry in its `options` whose `id` is `effort`, `reasoningEffort`, `thought_level` or `thinking`. A candidate qualifies only when that option's `values` list the requested effort exactly. A value of `ultrathink` does not list `ultra`. Effort `default` qualifies on any candidate that lists the model.
+ - Use the `inheritedProviderInstanceId` instance when it qualifies. Otherwise use the first qualifying instance in snapshot order. Record every qualifying instance in the lane's T3 result record.
+ - With no qualifying instance, the lane takes the standalone route.
+ 
+ On the T3 route:
+ 
+-- Set `target.providerInstanceId` to the picked instance and `target.model` to the resolved model ID. Set `target.options` to the effort option alone, keyed by its `id`: `{"effort": "<effort>"}` on `claudeAgent`, `{"reasoningEffort": "<effort>"}` on `codex` or `muse`, and `{"thought_level": "<effort>"}` on `antigravity`. Pass no other option. Effort `default` passes `options: {}`, which clears inherited settings. Use `mode: "wait"` when this turn needs the result, and `mode: "async"` otherwise.
++- Set `target.providerInstanceId` to the picked instance and `target.model` to the resolved model ID. Set `target.options` to the effort option alone, keyed by its `id`: `{"effort": "<effort>"}` on `claudeAgent`, `{"reasoningEffort": "<effort>"}` on `codex` or `muse`, `{"thought_level": "<effort>"}` on `antigravity`, and `{"thinking": "<effort>"}` on `pi`. Pass no other option. Effort `default` passes `options: {}`, which clears inherited settings. Use `mode: "wait"` when this turn needs the result, and `mode: "async"` otherwise.
+ - `inherit-parent` and `auto` call `delegate_task` with no `target`, so the child inherits the parent's provider, model, and options. Record the parent selection from the snapshot's `inheritedProviderInstanceId`, `inheritedModel`, and `inheritedOptions`.
+ - A rolling alias such as `opus` resolves only among that provider's models, from the `orchestrator_capabilities` search `claude-<alias>`; the unfiltered list omits models, so search before treating a model as missing. Keep only IDs that match the alias's versioned-predecessor form in the catalog's [rolling-alias table](model-catalog.md#kept-predecessors-and-normalization), and take the highest revision, compared number by number. A suffix that is not digits and hyphens, such as `-high`, is not a revision. A registered exact pin stays exact.
+ - A writer that needs its own checkout uses `isolation: "worktree"`. T3 creates it from the parent's commit and leaves uncommitted edits out, so give the child a committed base or explicit fixture inputs in its task. Never commit unrelated changes for it, and never create a child checkout in the shell.
+diff --git a/plugins/pstack/skills/setup-pstack/SKILL.md b/plugins/pstack/skills/setup-pstack/SKILL.md
+index b9b5945..4759c3c 100644
+--- a/plugins/pstack/skills/setup-pstack/SKILL.md
++++ b/plugins/pstack/skills/setup-pstack/SKILL.md
+@@ -29,11 +29,13 @@ Grok writes `<config-home>/rules/pstack-models.md`. Grok loads every Markdown fi
+ 
+ The standalone Antigravity CLI (`agy`) writes `<config-home>/rules/pstack-models.md`, starting with the exact metadata header in [Antigravity CLI home and sheet](../poteto-mode/references/codex-tools.md#antigravity-cli-home-and-sheet). `agy` loads that rule into each new session, so it needs no integration and no instructions-file edit. On Antigravity CLI, `<config-home>/pstack-models.md` below means this path.
+ 
++Pi writes `<config-home>/pstack-models.md` and has no integration. Pi loads no sheet into the session, so a pi parent reads it at dispatch time, as [The parent owns the route](../poteto-mode/references/provider-dispatch.md#the-parent-owns-the-route) says.
++
+ ## Steps
+ 
+ ### 1. Establish the parent
+ 
+-Use the harness and tool surface running this skill: Claude Code, Codex, T3 Code running one of them, Grok, or the standalone Antigravity CLI (`agy`, not an IDE agent). Environment markers may corroborate that top-level answer, but do not launch a child and ask it to detect where it came from. Record the parent because the same descriptor takes a different route in each harness. On T3, record the orchestration harness and the model runtime as [T3 host](../poteto-mode/references/provider-dispatch.md#t3-host) says. The runtime, Claude Code or Codex, selects `<config-home>`, the sheet, and the integration below. A Grok or Antigravity CLI parent selects its own.
++Use the harness and tool surface running this skill: Claude Code, Codex, T3 Code running one of them or pi, Grok, or the standalone Antigravity CLI (`agy`, not an IDE agent). Environment markers may corroborate that top-level answer, but do not launch a child and ask it to detect where it came from. Record the parent because the same descriptor takes a different route in each harness. On T3, record the orchestration harness and the model runtime as [T3 host](../poteto-mode/references/provider-dispatch.md#t3-host) says. The runtime, Claude Code, Codex, or pi, selects `<config-home>`, the sheet, and the integration below. A Grok or Antigravity CLI parent selects its own.
+ 
+ ### 2. Load current state
+ 
+@@ -58,7 +60,7 @@ Ask once about a missing setting line for Codex, and for any external-runner wri
+ 
+ ### 3. Parse per-family efforts
+ 
+-Read the catalog's model matrix and kept predecessors. Every non-alias role value must match `<provider>:<model>@<effort>`. Map it to exactly one matrix family by `(provider, model)`, matching a kept predecessor to its family, require its effort to appear in the Selectable efforts cell of that row or of the kept predecessor's row, and collect the effort. Reject `ultra` for every row whose Selectable efforts cell does not list it. `inherit-parent` and `auto` rows carry no family effort.
++Read the catalog's model matrix and kept predecessors. Every non-alias role value must match `<provider>:<model>@<effort>`. Map it to exactly one matrix family by `(provider, model)`, matching a kept predecessor to its family, require its effort to appear in the Selectable efforts cell of that row or of the kept predecessor's row, and collect the effort. Reject `ultra` for every row whose Selectable efforts cell does not list it. `inherit-parent` and `auto` rows carry no family effort. On T3, a `pi:` value maps to no family: accept it when the T3 `pi` instance lists its model and that model's `thinking` option lists its effort.
+ 
+ Lanes for these roles write files: `feature, refactoring`, `bug-fix`, `perf-issue`, and `hillclimb`, whose playbooks delegate with `isolated-write`; and `arena runners`, `interrogate reviewers` and `swarm workers`, which write to their own worktrees or output directories. Refuse any of those roles that takes the external runner route on a provider that cannot write: one whose Access modes cell in the [route table](../poteto-mode/references/model-catalog.md#routes) lists neither `isolated-write` nor `isolated-write-full-access`, or lists only `isolated-write-full-access` while its setting line from step 2 is missing or says `bounded`. Name the role and the provider, and say why. The runner refuses that provider's writer lane before launch, so the read-only probe in step 5 would pass and the role would fail at dispatch. Ask for another family or alias for that role, and do not probe or write until it changes. Every other role may use a read-only provider.
+ 
