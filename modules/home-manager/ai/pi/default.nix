@@ -26,7 +26,10 @@ in
           "+find"
           "+ls"
         ];
-        packages = [ "${pkgs.piPackages.pi-web-access}/lib/node_modules/pi-web-access" ];
+        packages = [
+          "${pkgs.piPackages.pi-web-access}/lib/node_modules/pi-web-access"
+          "${pkgs.piPackages.pi-claude-bridge}/lib/node_modules/pi-claude-bridge"
+        ];
         compaction.modelOverrides."ocak/muse-glimmer-1.5".reserveTokens = 65536;
       };
       models.providers.ocak = {
@@ -55,5 +58,19 @@ in
 
     xdg.configFile."pi/web-search.json".source = ./web-search.json;
     home.file.".pi/agent/web-search.json".source = ./web-search.json;
+
+    home.file.".pi/agent/claude-bridge.json".source = ./claude-bridge.json;
+
+    home.activation.piAuth = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+      lib.hm.generators.mkImpureConfigMerger {
+        inherit pkgs;
+        format = "json";
+        empty = "{}";
+        jqOperation = "$dynamic * $static";
+        mode = "600";
+        path = "${config.home.homeDirectory}/.pi/agent/auth.json";
+        staticSettings = ./auth.json;
+      }
+    );
   };
 }
