@@ -2,6 +2,8 @@
   lib,
   buildNpmPackage,
   fetchFromGitHub,
+  ffmpeg-headless,
+  yt-dlp,
 }:
 buildNpmPackage (finalAttrs: {
   pname = "pi-web-access";
@@ -16,7 +18,17 @@ buildNpmPackage (finalAttrs: {
 
   npmDepsHash = "sha256-mM4IjU8aeIQOyGwvG0T5rhvCFo+XhjQ4tfScnAYZLg4=";
 
-  patches = [ ./searxng-categories.patch ];
+  patches = [
+    ./searxng-categories.patch
+    ./local-video.patch
+  ];
+
+  postPatch = ''
+    substituteInPlace video-local.ts \
+      --replace-fail '"yt-dlp"' '"${lib.getExe yt-dlp}"' \
+      --replace-fail '"ffmpeg"' '"${lib.getExe' ffmpeg-headless "ffmpeg"}"' \
+      --replace-fail '"ffprobe"' '"${lib.getExe' ffmpeg-headless "ffprobe"}"'
+  '';
 
   postBuild = ''
     node scripts/pi-extensions-dist.js dist
