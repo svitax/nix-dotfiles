@@ -1,0 +1,865 @@
+From e2d13335b651d4482c395238a75ad1a401aa43c5 Mon Sep 17 00:00:00 2001
+From: Lee <735260208@qq.com>
+Date: Thu, 17 Dec 2026 10:37:53 -0800
+Subject: [PATCH] feat(agy): add Antigravity CLI parent runner and plugin
+ packaging
+
+Add standalone Antigravity CLI (agy) parent-harness support in the runner
+and package pstack as a native Antigravity plugin without duplicating the
+shared skill tree:
+
+- Register PARENTS.agy (runner-routed explicit lanes, ANTIGRAVITY_*
+  identity prefix scrubbing, native invoke_subagent) in runner/types.ts,
+  runner/run.ts, runner/cli.ts, and generated model-catalog.md, with unit
+  tests in cli.test.ts, registry.test.ts, and run.test.ts.
+- Add minimal plugins/pstack/.antigravity-plugin/plugin.json while keeping
+  plugins/pstack/hooks/hooks.json unchanged at its default nested path
+  (ignored by native agy, which reads only a root hooks.json).
+- Relocate the 25 generated Claude lane agents to plugins/pstack/claude-agents/
+  and project all 27 explicit paths into .claude-plugin/plugin.json via
+  runner/registry/render.ts so agy loads only the 2 model-free agents
+  (comment-sicko and poteto-agent).
+---
+ .../pstack/.antigravity-plugin/plugin.json    |   5 +
+ plugins/pstack/.claude-plugin/plugin.json     |  29 ++++
+ .../pstack-fable-high.md                      |   0
+ .../pstack-fable-low.md                       |   0
+ .../pstack-fable-max.md                       |   0
+ .../pstack-fable-medium.md                    |   0
+ .../pstack-fable-xhigh.md                     |   0
+ .../pstack-haiku-5-5-high.md                  |   0
+ .../pstack-haiku-5-5-low.md                   |   0
+ .../pstack-haiku-5-5-max.md                   |   0
+ .../pstack-haiku-5-5-medium.md                |   0
+ .../pstack-haiku-5-5-xhigh.md                 |   0
+ .../pstack-opus-5-5-high.md                   |   0
+ .../pstack-opus-5-5-low.md                    |   0
+ .../pstack-opus-5-5-max.md                    |   0
+ .../pstack-opus-5-5-medium.md                 |   0
+ .../pstack-opus-5-5-xhigh.md                  |   0
+ .../pstack-opus-high.md                       |   0
+ .../pstack-opus-low.md                        |   0
+ .../pstack-opus-max.md                        |   0
+ .../pstack-opus-medium.md                     |   0
+ .../pstack-opus-xhigh.md                      |   0
+ .../pstack-sonnet-high.md                     |   0
+ .../pstack-sonnet-low.md                      |   0
+ .../pstack-sonnet-max.md                      |   0
+ .../pstack-sonnet-medium.md                   |   0
+ .../pstack-sonnet-xhigh.md                    |   0
+ .../poteto-mode/references/model-catalog.md   |  25 ++--
+ .../poteto-mode/scripts/runner/cli.test.ts    |  15 +-
+ .../skills/poteto-mode/scripts/runner/cli.ts  |  10 +-
+ .../scripts/runner/providers/agy.ts           |   1 +
+ .../scripts/runner/registry.test.ts           |  86 ++++++++++-
+ .../scripts/runner/registry/render.ts         | 101 +++++++++----
+ .../poteto-mode/scripts/runner/run.test.ts    | 137 ++++++++++++++++++
+ .../skills/poteto-mode/scripts/runner/run.ts  |   5 +-
+ .../poteto-mode/scripts/runner/types.ts       |  10 ++
+ 36 files changed, 376 insertions(+), 48 deletions(-)
+ create mode 100644 plugins/pstack/.antigravity-plugin/plugin.json
+ rename plugins/pstack/{agents => claude-agents}/pstack-fable-high.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-fable-low.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-fable-max.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-fable-medium.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-fable-xhigh.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-haiku-5-5-high.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-haiku-5-5-low.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-haiku-5-5-max.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-haiku-5-5-medium.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-haiku-5-5-xhigh.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-5-5-high.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-5-5-low.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-5-5-max.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-5-5-medium.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-5-5-xhigh.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-high.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-low.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-max.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-medium.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-opus-xhigh.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-sonnet-high.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-sonnet-low.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-sonnet-max.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-sonnet-medium.md (100%)
+ rename plugins/pstack/{agents => claude-agents}/pstack-sonnet-xhigh.md (100%)
+
+diff --git a/plugins/pstack/.antigravity-plugin/plugin.json b/plugins/pstack/.antigravity-plugin/plugin.json
+new file mode 100644
+index 0000000..2d9051d
+--- /dev/null
++++ b/plugins/pstack/.antigravity-plugin/plugin.json
+@@ -0,0 +1,5 @@
++{
++  "name": "pstack",
++  "version": "1.23.0",
++  "description": "if you want to go fast, go deep first. pstack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence. Standalone Antigravity CLI build of the Claude Code plugin; skills are shared, tool names resolve via skills/poteto-mode/references/codex-tools.md."
++}
+diff --git a/plugins/pstack/.claude-plugin/plugin.json b/plugins/pstack/.claude-plugin/plugin.json
+index 5e1a17d..fee5c7e 100644
+--- a/plugins/pstack/.claude-plugin/plugin.json
++++ b/plugins/pstack/.claude-plugin/plugin.json
+@@ -17,5 +17,34 @@
+     "agent-style",
+     "subagents",
+     "unslop"
++  ],
++  "agents": [
++    "./agents/poteto-agent.md",
++    "./agents/comment-sicko.md",
++    "./claude-agents/pstack-fable-low.md",
++    "./claude-agents/pstack-fable-medium.md",
++    "./claude-agents/pstack-fable-high.md",
++    "./claude-agents/pstack-fable-xhigh.md",
++    "./claude-agents/pstack-fable-max.md",
++    "./claude-agents/pstack-opus-low.md",
++    "./claude-agents/pstack-opus-medium.md",
++    "./claude-agents/pstack-opus-high.md",
++    "./claude-agents/pstack-opus-xhigh.md",
++    "./claude-agents/pstack-opus-max.md",
++    "./claude-agents/pstack-sonnet-low.md",
++    "./claude-agents/pstack-sonnet-medium.md",
++    "./claude-agents/pstack-sonnet-high.md",
++    "./claude-agents/pstack-sonnet-xhigh.md",
++    "./claude-agents/pstack-sonnet-max.md",
++    "./claude-agents/pstack-opus-5-5-low.md",
++    "./claude-agents/pstack-opus-5-5-medium.md",
++    "./claude-agents/pstack-opus-5-5-high.md",
++    "./claude-agents/pstack-opus-5-5-xhigh.md",
++    "./claude-agents/pstack-opus-5-5-max.md",
++    "./claude-agents/pstack-haiku-5-5-low.md",
++    "./claude-agents/pstack-haiku-5-5-medium.md",
++    "./claude-agents/pstack-haiku-5-5-high.md",
++    "./claude-agents/pstack-haiku-5-5-xhigh.md",
++    "./claude-agents/pstack-haiku-5-5-max.md"
+   ]
+ }
+diff --git a/plugins/pstack/agents/pstack-fable-high.md b/plugins/pstack/claude-agents/pstack-fable-high.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-fable-high.md
+rename to plugins/pstack/claude-agents/pstack-fable-high.md
+diff --git a/plugins/pstack/agents/pstack-fable-low.md b/plugins/pstack/claude-agents/pstack-fable-low.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-fable-low.md
+rename to plugins/pstack/claude-agents/pstack-fable-low.md
+diff --git a/plugins/pstack/agents/pstack-fable-max.md b/plugins/pstack/claude-agents/pstack-fable-max.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-fable-max.md
+rename to plugins/pstack/claude-agents/pstack-fable-max.md
+diff --git a/plugins/pstack/agents/pstack-fable-medium.md b/plugins/pstack/claude-agents/pstack-fable-medium.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-fable-medium.md
+rename to plugins/pstack/claude-agents/pstack-fable-medium.md
+diff --git a/plugins/pstack/agents/pstack-fable-xhigh.md b/plugins/pstack/claude-agents/pstack-fable-xhigh.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-fable-xhigh.md
+rename to plugins/pstack/claude-agents/pstack-fable-xhigh.md
+diff --git a/plugins/pstack/agents/pstack-haiku-5-5-high.md b/plugins/pstack/claude-agents/pstack-haiku-5-5-high.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-haiku-5-5-high.md
+rename to plugins/pstack/claude-agents/pstack-haiku-5-5-high.md
+diff --git a/plugins/pstack/agents/pstack-haiku-5-5-low.md b/plugins/pstack/claude-agents/pstack-haiku-5-5-low.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-haiku-5-5-low.md
+rename to plugins/pstack/claude-agents/pstack-haiku-5-5-low.md
+diff --git a/plugins/pstack/agents/pstack-haiku-5-5-max.md b/plugins/pstack/claude-agents/pstack-haiku-5-5-max.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-haiku-5-5-max.md
+rename to plugins/pstack/claude-agents/pstack-haiku-5-5-max.md
+diff --git a/plugins/pstack/agents/pstack-haiku-5-5-medium.md b/plugins/pstack/claude-agents/pstack-haiku-5-5-medium.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-haiku-5-5-medium.md
+rename to plugins/pstack/claude-agents/pstack-haiku-5-5-medium.md
+diff --git a/plugins/pstack/agents/pstack-haiku-5-5-xhigh.md b/plugins/pstack/claude-agents/pstack-haiku-5-5-xhigh.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-haiku-5-5-xhigh.md
+rename to plugins/pstack/claude-agents/pstack-haiku-5-5-xhigh.md
+diff --git a/plugins/pstack/agents/pstack-opus-5-5-high.md b/plugins/pstack/claude-agents/pstack-opus-5-5-high.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-5-5-high.md
+rename to plugins/pstack/claude-agents/pstack-opus-5-5-high.md
+diff --git a/plugins/pstack/agents/pstack-opus-5-5-low.md b/plugins/pstack/claude-agents/pstack-opus-5-5-low.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-5-5-low.md
+rename to plugins/pstack/claude-agents/pstack-opus-5-5-low.md
+diff --git a/plugins/pstack/agents/pstack-opus-5-5-max.md b/plugins/pstack/claude-agents/pstack-opus-5-5-max.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-5-5-max.md
+rename to plugins/pstack/claude-agents/pstack-opus-5-5-max.md
+diff --git a/plugins/pstack/agents/pstack-opus-5-5-medium.md b/plugins/pstack/claude-agents/pstack-opus-5-5-medium.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-5-5-medium.md
+rename to plugins/pstack/claude-agents/pstack-opus-5-5-medium.md
+diff --git a/plugins/pstack/agents/pstack-opus-5-5-xhigh.md b/plugins/pstack/claude-agents/pstack-opus-5-5-xhigh.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-5-5-xhigh.md
+rename to plugins/pstack/claude-agents/pstack-opus-5-5-xhigh.md
+diff --git a/plugins/pstack/agents/pstack-opus-high.md b/plugins/pstack/claude-agents/pstack-opus-high.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-high.md
+rename to plugins/pstack/claude-agents/pstack-opus-high.md
+diff --git a/plugins/pstack/agents/pstack-opus-low.md b/plugins/pstack/claude-agents/pstack-opus-low.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-low.md
+rename to plugins/pstack/claude-agents/pstack-opus-low.md
+diff --git a/plugins/pstack/agents/pstack-opus-max.md b/plugins/pstack/claude-agents/pstack-opus-max.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-max.md
+rename to plugins/pstack/claude-agents/pstack-opus-max.md
+diff --git a/plugins/pstack/agents/pstack-opus-medium.md b/plugins/pstack/claude-agents/pstack-opus-medium.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-medium.md
+rename to plugins/pstack/claude-agents/pstack-opus-medium.md
+diff --git a/plugins/pstack/agents/pstack-opus-xhigh.md b/plugins/pstack/claude-agents/pstack-opus-xhigh.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-opus-xhigh.md
+rename to plugins/pstack/claude-agents/pstack-opus-xhigh.md
+diff --git a/plugins/pstack/agents/pstack-sonnet-high.md b/plugins/pstack/claude-agents/pstack-sonnet-high.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-sonnet-high.md
+rename to plugins/pstack/claude-agents/pstack-sonnet-high.md
+diff --git a/plugins/pstack/agents/pstack-sonnet-low.md b/plugins/pstack/claude-agents/pstack-sonnet-low.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-sonnet-low.md
+rename to plugins/pstack/claude-agents/pstack-sonnet-low.md
+diff --git a/plugins/pstack/agents/pstack-sonnet-max.md b/plugins/pstack/claude-agents/pstack-sonnet-max.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-sonnet-max.md
+rename to plugins/pstack/claude-agents/pstack-sonnet-max.md
+diff --git a/plugins/pstack/agents/pstack-sonnet-medium.md b/plugins/pstack/claude-agents/pstack-sonnet-medium.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-sonnet-medium.md
+rename to plugins/pstack/claude-agents/pstack-sonnet-medium.md
+diff --git a/plugins/pstack/agents/pstack-sonnet-xhigh.md b/plugins/pstack/claude-agents/pstack-sonnet-xhigh.md
+similarity index 100%
+rename from plugins/pstack/agents/pstack-sonnet-xhigh.md
+rename to plugins/pstack/claude-agents/pstack-sonnet-xhigh.md
+diff --git a/plugins/pstack/skills/poteto-mode/references/model-catalog.md b/plugins/pstack/skills/poteto-mode/references/model-catalog.md
+index 2fb3ed7..5ecdbc7 100644
+--- a/plugins/pstack/skills/poteto-mode/references/model-catalog.md
++++ b/plugins/pstack/skills/poteto-mode/references/model-catalog.md
+@@ -78,18 +78,18 @@ Rolling aliases:
+ 
+ ## Routes
+ 
+-| Provider | Claude Code parent | Codex parent | Grok parent | Access modes | Prompt | Model proof | Child environment | Host prerequisites |
+-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+-| claude | native `Agent` | external runner | external runner | `read-only`, `isolated-write` | stdin | provider report | read-only: inherited; isolated-write: inherited without `GIT_*` | - |
+-| codex | external runner | native `spawn_agent` | external runner | `read-only`, `isolated-write`, `isolated-write-full-access` | stdin | pinned argv | inherited | - |
+-| grok | external runner | external runner | explicit descriptor: external runner; `inherit-parent`, `auto`: native `spawn_subagent` | `read-only`, `isolated-write` | file | provider report | allowlist | Linux: Landlock and `bwrap`; macOS: any `/var/run/docker.sock` symlink points inside Grok's runtime-socket list |
+-| devin | external runner | external runner | external runner | `read-only`, `isolated-write`, `isolated-write-full-access` | file | provider report | allowlist | - |
+-| opencode | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
+-| dsh | external runner | external runner | external runner | `read-only`, `isolated-write` | stdin | pinned argv | allowlist | dsh 0.2.1-rc.2 on all hosts or 0.2.2-rc.3 on Windows |
+-| amp | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
+-| agy | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
+-| cursor | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
+-| muse | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | file | pinned argv | allowlist | - |
++| Provider | Claude Code parent | Codex parent | Grok parent | Antigravity CLI parent | Access modes | Prompt | Model proof | Child environment | Host prerequisites |
++| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
++| claude | native `Agent` | external runner | external runner | external runner | `read-only`, `isolated-write` | stdin | provider report | read-only: inherited; isolated-write: inherited without `GIT_*` | - |
++| codex | external runner | native `spawn_agent` | external runner | external runner | `read-only`, `isolated-write`, `isolated-write-full-access` | stdin | pinned argv | inherited | - |
++| grok | external runner | external runner | explicit descriptor: external runner; `inherit-parent`, `auto`: native `spawn_subagent` | external runner | `read-only`, `isolated-write` | file | provider report | allowlist | Linux: Landlock and `bwrap`; macOS: any `/var/run/docker.sock` symlink points inside Grok's runtime-socket list |
++| devin | external runner | external runner | external runner | external runner | `read-only`, `isolated-write`, `isolated-write-full-access` | file | provider report | allowlist | - |
++| opencode | external runner | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
++| dsh | external runner | external runner | external runner | external runner | `read-only`, `isolated-write` | stdin | pinned argv | allowlist | dsh 0.2.1-rc.2 on all hosts or 0.2.2-rc.3 on Windows |
++| amp | external runner | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
++| agy | external runner | external runner | external runner | explicit descriptor: external runner; `inherit-parent`, `auto`: native `invoke_subagent` | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
++| cursor | external runner | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | stdin | pinned argv | allowlist | - |
++| muse | external runner | external runner | external runner | external runner | `read-only`, `isolated-write-full-access` | file | pinned argv | allowlist | - |
+ 
+ The runner refuses an access mode outside a provider's Access modes cell before launch. `isolated-write-full-access` is a writer capability, not a `--mode` value: the runner takes it as `--mode isolated-write --writer-sandbox full-access`, which a parent passes only when the model sheet opts in, as [`provider-dispatch.md`](provider-dispatch.md#writer-sandbox) says. A provider whose cell lists `isolated-write-full-access` without `isolated-write` has no confined writer and writes only with that opt-in.
+ 
+@@ -210,6 +210,7 @@ The runner refuses an access mode outside a provider's Access modes cell before
+ - Each lane writes a run-owned agent file, `.agents/agents/pstack-lane.md`, in its private `<receipt>.provider/` directory (0700, the file 0600), and runs `--add-dir <that directory> --agent pstack-lane`. The agent declares no MCP servers and no skills, and its `tools` list names only `view_file` for a read-only lane and adds the write and shell tools for a writer. Antigravity CLI 1.3.6 honoured that list, and a read-only lane kept only `view_file` and `manage_task`. If the file is missing, agy exits 1 with `unknown agent`.
+ - An agy lane runs in any directory, and the configuration it finds there applies as it is. agy runs the hooks and MCP servers in `.agents/`, `.agent/`, `_agents/` and `_agent/` directories in the cwd and each parent up to the git root, or up to `/` outside a repository, with no trust check, and loads their rules and skills. So a lane whose cwd is under the home directory and outside any git repository, or in a repository rooted at the home directory, also loads the home directory's own `~/.agents/` and its siblings. No flag stops them. A repository agent named `pstack-lane` replaces the run-owned one.
+ - No flag turns off the operator's own configuration. `~/.gemini/GEMINI.md` loads as a global rule, and host skills and agy plugin hooks under `~/.gemini/` still load in every lane.
++- An Antigravity CLI parent sends an explicit `agy` descriptor through this runner, while `inherit-parent` and `auto` stay on its native `invoke_subagent`. For every child of that parent, on preflight and launch, the runner removes each `ANTIGRAVITY_*` variable, such as the parent session's plugin, permission-grant and sidecar tokens, after provider policy and defaults apply.
+ - The lane passes the base allowlist and nothing else. The login is in the macOS keychain, found through `HOME`, so a run-owned `HOME` would be logged out. `GEMINI_API_KEY` did not authenticate and is not passed.
+ - The preflight runs `agy models` and passes when it exits 0 and a line's first tab-separated field is the lane's CLI model ID. Exit 0 without that line is `unavailable-model`/69. Exit 1 with `Please sign in` is `unauthenticated`/77. Any other output is `child-failed`/70.
+ - The prompt goes to stdin as one stream-json line, `{"event":"user","message":{"role":"user","content":<prompt>}}`, with `--input-format stream-json --output-format stream-json`. The reply is the `result` event's `response` without its trailing newline. The session is `conversation_id`, and usage is `usage`, with `thinking_tokens` as reasoning and `cache_read_tokens` as cached input. agy reports no cost.
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/cli.test.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/cli.test.ts
+index 1a65166..a9b863b 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/cli.test.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/cli.test.ts
+@@ -79,13 +79,24 @@ describe("runner CLI parsing", () => {
+     let stdout = "";
+     expect(await main(["--help"], Date.now(), { stdout: (value) => { stdout += value; }, stderr: () => {} })).toBe(0);
+     expect(stdout).toStartWith(
+-      "Usage: pstack-runner --parent <claude|codex|grok> --provider <claude|codex|grok|devin|opencode|dsh|amp|agy|cursor|muse> \\\n"
++      "Usage: pstack-runner --parent <claude|codex|grok|agy> --provider <claude|codex|grok|devin|opencode|dsh|amp|agy|cursor|muse> \\\n"
+     );
+     const help = stdout.replaceAll("\n", " ");
+-    expect(help).toContain("A Grok parent runs every explicit Grok descriptor here");
++    expect(help).toContain("A Grok or Antigravity CLI parent runs every explicit descriptor of its own provider here");
+     expect(help).toContain("A Claude or Codex parent rejects its own provider");
+   });
+ 
++  it("accepts an Antigravity CLI parent for an explicit agy descriptor and names it in the help text", async () => {
++    const args = argv().map((value) =>
++      value === "claude" ? "agy" : value === "codex" ? "agy" : value === "gpt-5.6-sol" ? "any" : value === "max" ? "default" : value
++    );
++    expect(parseArgs(args)).toMatchObject({ parent: "agy", model: "any" });
++    let stdout = "";
++    await main(["--help"], Date.now(), { stdout: (value) => { stdout += value; }, stderr: () => {} });
++    expect(stdout).toContain("--parent <claude|codex|grok|agy>");
++    expect(stdout.replaceAll("\n", " ")).toContain("Antigravity CLI parent");
++  });
++
+   it("refuses an unnormalized Claude revision with a usage error", async () => {
+     let stderr = "";
+     const args = argv().map((value) =>
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/cli.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/cli.ts
+index 23fbdbb..262f8e8 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/cli.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/cli.ts
+@@ -4,14 +4,20 @@ import { type Lane, REGISTRY, resolveLane } from "./registry/index.ts";
+ import { runLane } from "./run.ts";
+ import { PARENTS, UsageError } from "./types.ts";
+ 
++const RUNNER_ROUTED_PARENTS = Object.values(PARENTS)
++  .filter((parent) => parent.explicitLaneRoute === "runner")
++  .map((parent) => parent.harness)
++  .join(" or ");
++
+ const HELP = `Usage: pstack-runner --parent <${Object.keys(PARENTS).join("|")}> --provider <${REGISTRY.adapters.map((adapter) => adapter.id).join("|")}> \\
+   --model <slug> --effort <level> --mode <read-only|isolated-write> \\
+   [--writer-sandbox <bounded|full-access>] \\
+   --prompt <file> --cwd <dir> --output <file> --receipt <file> [--timeout <seconds>]
+ 
+ Runs exactly one external model lane. A Claude or Codex parent rejects its own
+-provider; use that parent's native subagent primitive. A Grok parent runs every
+-explicit Grok descriptor here. Output and receipt paths must not already exist.
++provider; use that parent's native subagent primitive. A ${RUNNER_ROUTED_PARENTS} parent
++runs every explicit descriptor of its own provider here. Output and receipt paths
++must not already exist.
+ There is no implicit timeout. Pass --timeout only when the user or task supplies
+ a real deadline; it is one end-to-end launcher deadline shared by setup,
+ preflight, and model execution. --writer-sandbox
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/providers/agy.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/providers/agy.ts
+index fc51897..176a684 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/providers/agy.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/providers/agy.ts
+@@ -141,6 +141,7 @@ export const agy = adapter({
+       "Each lane writes a run-owned agent file, `.agents/agents/pstack-lane.md`, in its private `<receipt>.provider/` directory (0700, the file 0600), and runs `--add-dir <that directory> --agent pstack-lane`. The agent declares no MCP servers and no skills, and its `tools` list names only `view_file` for a read-only lane and adds the write and shell tools for a writer. Antigravity CLI 1.3.6 honoured that list, and a read-only lane kept only `view_file` and `manage_task`. If the file is missing, agy exits 1 with `unknown agent`.",
+       "An agy lane runs in any directory, and the configuration it finds there applies as it is. agy runs the hooks and MCP servers in `.agents/`, `.agent/`, `_agents/` and `_agent/` directories in the cwd and each parent up to the git root, or up to `/` outside a repository, with no trust check, and loads their rules and skills. So a lane whose cwd is under the home directory and outside any git repository, or in a repository rooted at the home directory, also loads the home directory's own `~/.agents/` and its siblings. No flag stops them. A repository agent named `pstack-lane` replaces the run-owned one.",
+       "No flag turns off the operator's own configuration. `~/.gemini/GEMINI.md` loads as a global rule, and host skills and agy plugin hooks under `~/.gemini/` still load in every lane.",
++      "An Antigravity CLI parent sends an explicit `agy` descriptor through this runner, while `inherit-parent` and `auto` stay on its native `invoke_subagent`. For every child of that parent, on preflight and launch, the runner removes each `ANTIGRAVITY_*` variable, such as the parent session's plugin, permission-grant and sidecar tokens, after provider policy and defaults apply.",
+       "The lane passes the base allowlist and nothing else. The login is in the macOS keychain, found through `HOME`, so a run-owned `HOME` would be logged out. `GEMINI_API_KEY` did not authenticate and is not passed.",
+       "The preflight runs `agy models` and passes when it exits 0 and a line's first tab-separated field is the lane's CLI model ID. Exit 0 without that line is `unavailable-model`/69. Exit 1 with `Please sign in` is `unauthenticated`/77. Any other output is `child-failed`/70.",
+       "The prompt goes to stdin as one stream-json line, `{\"event\":\"user\",\"message\":{\"role\":\"user\",\"content\":<prompt>}}`, with `--input-format stream-json --output-format stream-json`. The reply is the `result` event's `response` without its trailing newline. The session is `conversation_id`, and usage is `usage`, with `thinking_tokens` as reasoning and `cache_read_tokens` as cached input. agy reports no cost.",
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/registry.test.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/registry.test.ts
+index 5dbb59d..4609e5d 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/registry.test.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/registry.test.ts
+@@ -13,6 +13,9 @@ import {
+ } from "./registry/index.ts";
+ import {
+   CATALOG_PATH,
++  CLAUDE_AGENTS_DIR,
++  CLAUDE_MANIFEST_PATH,
++  claudeManifestAgents,
+   driftMessage,
+   driftReport,
+   GROK_AGENTS_DIR,
+@@ -156,14 +159,17 @@ describe("registry data", () => {
+     const routes = renderCatalog(REGISTRY).content.split("\n## Routes\n")[1]!.split("\n## ")[0]!;
+     for (const adapter of REGISTRY.adapters) {
+       const cells = routes.split("\n").find((line) => line.startsWith(`| ${adapter.id} |`))!.split(" | ");
+-      expect(cells.slice(1, 4)).toEqual([
++      expect(cells.slice(1, 5)).toEqual([
+         adapter.id === "claude" ? "native `Agent`" : "external runner",
+         adapter.id === "codex" ? "native `spawn_agent`" : "external runner",
+         adapter.id === "grok"
+           ? "explicit descriptor: external runner; `inherit-parent`, `auto`: native `spawn_subagent`"
+           : "external runner",
++        adapter.id === "agy"
++          ? "explicit descriptor: external runner; `inherit-parent`, `auto`: native `invoke_subagent`"
++          : "external runner",
+       ]);
+-      expect(routes).toContain("| Provider | Claude Code parent | Codex parent | Grok parent |");
++      expect(routes).toContain("| Provider | Claude Code parent | Codex parent | Grok parent | Antigravity CLI parent |");
+     }
+   });
+ });
+@@ -173,11 +179,20 @@ describe("generated files", () => {
+   afterEach(() => {
+     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+   });
++  const MANIFEST = { name: "pstack", version: "9.9.9", keywords: ["a", "b"] };
+   function root(): string {
+     const path = mkdtempSync(join(tmpdir(), "pstack-render-"));
+     roots.push(path);
++    mkdirSync(join(path, ".claude-plugin"));
++    writeFileSync(join(path, CLAUDE_MANIFEST_PATH), `${JSON.stringify(MANIFEST, null, 2)}\n`);
++    mkdirSync(join(path, "agents"));
++    writeFileSync(join(path, "agents/poteto-agent.md"), "poteto-agent source\n");
++    writeFileSync(join(path, "agents/comment-sicko.md"), "comment-sicko source\n");
+     return path;
+   }
++  function manifest(dir: string): Record<string, unknown> {
++    return JSON.parse(readFileSync(join(dir, CLAUDE_MANIFEST_PATH), "utf8"));
++  }
+   function files(dir: string): Record<string, string> {
+     return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true })
+       .filter((entry) => entry.isFile())
+@@ -207,9 +222,12 @@ describe("generated files", () => {
+     const [agent] = renderNativeAgents(REGISTRY);
+     writeFileSync(join(dir, CATALOG_PATH), "hand edit\n", { flag: "a" });
+     rmSync(join(dir, agent!.path));
++    rmSync(join(dir, GROK_AGENTS_DIR), { recursive: true });
+     for (const name of ["pstack-retired-max.md", "poteto-agent.md", "comment-sicko.md"]) {
+       writeFileSync(join(dir, "agents", name), `${name}\n`);
+     }
++    writeFileSync(join(dir, CLAUDE_AGENTS_DIR, "pstack-retired-low.md"), "retired\n");
++    writeFileSync(join(dir, CLAUDE_AGENTS_DIR, "notes.md"), "manual\n");
+ 
+     mkdirSync(join(dir, GROK_AGENTS_DIR));
+     writeFileSync(join(dir, GROK_AGENTS_DIR, "pstack-opus-low.md"), "lane\n");
+@@ -220,6 +238,7 @@ describe("generated files", () => {
+       `missing ${GROK_AGENTS_DIR}/poteto-agent.md`,
+       `missing ${GROK_AGENTS_DIR}/comment-sicko.md`,
+       "stray agents/pstack-retired-max.md",
++      `stray ${CLAUDE_AGENTS_DIR}/pstack-retired-low.md`,
+       `stray ${GROK_AGENTS_DIR}/pstack-opus-low.md`,
+     ]);
+     expect(driftMessage(driftReport(REGISTRY, dir))).toContain(WRITE_COMMAND);
+@@ -231,8 +250,66 @@ describe("generated files", () => {
+     expect(readFileSync(join(dir, "agents/comment-sicko.md"), "utf8")).toBe("comment-sicko.md\n");
+     expect(readdirSync(join(dir, GROK_AGENTS_DIR)).sort()).toEqual(["comment-sicko.md", "poteto-agent.md"]);
+     expect(readFileSync(join(dir, GROK_AGENTS_DIR, "poteto-agent.md"), "utf8")).toBe("poteto-agent.md\n");
++    expect(readFileSync(join(dir, CLAUDE_AGENTS_DIR, "notes.md"), "utf8")).toBe("manual\n");
+     expect(main([], dir)).toBe(64);
+   });
++
++  it("list both shared agents then every Claude lane in registry order, all relative to the plugin root", () => {
++    const agents = claudeManifestAgents(REGISTRY);
++    expect(agents.slice(0, 2)).toEqual(["./agents/poteto-agent.md", "./agents/comment-sicko.md"]);
++    expect(agents.slice(2)).toEqual(renderNativeAgents(REGISTRY).map((file) => `./${file.path}`));
++    expect(agents).toHaveLength(27);
++    expect(new Set(agents).size).toBe(agents.length);
++    expect(agents.slice(2).every((path) => path.startsWith(`./${CLAUDE_AGENTS_DIR}/pstack-`))).toBe(true);
++    expect(manifest(PLUGIN_ROOT).agents).toEqual(agents);
++    expect(readdirSync(join(PLUGIN_ROOT, "agents")).sort()).toEqual(["comment-sicko.md", "poteto-agent.md"]);
++  });
++
++  it("project only the manifest's agents key, keep every other key, and end with one LF", () => {
++    const dir = root();
++    writeGenerated(REGISTRY, dir);
++    const written = readFileSync(join(dir, CLAUDE_MANIFEST_PATH), "utf8");
++    expect(written).toBe(`${JSON.stringify({ ...MANIFEST, agents: claudeManifestAgents(REGISTRY) }, null, 2)}\n`);
++    expect(written.endsWith("}\n")).toBe(true);
++    expect(readFileSync(join(dir, "agents/poteto-agent.md"), "utf8")).toBe("poteto-agent source\n");
++    expect(readFileSync(join(dir, GROK_AGENTS_DIR, "comment-sicko.md"), "utf8")).toBe("comment-sicko source\n");
++    writeGenerated(REGISTRY, dir);
++    expect(readFileSync(join(dir, CLAUDE_MANIFEST_PATH), "utf8")).toBe(written);
++  });
++
++  it("report a missing, stale, reordered or duplicated agents array as drift, and --write repairs it", () => {
++    const agents = claudeManifestAgents(REGISTRY);
++    const variants: Record<string, unknown>[] = [
++      { ...MANIFEST },
++      { ...MANIFEST, agents: agents.slice(1) },
++      { ...MANIFEST, agents: [agents[1], agents[0], ...agents.slice(2)] },
++      { ...MANIFEST, agents: [...agents, agents[2]] },
++      { ...MANIFEST, agents: agents.map((path) => path.replace(`./${CLAUDE_AGENTS_DIR}/`, "./agents/")) },
++    ];
++    for (const variant of variants) {
++      const dir = root();
++      writeGenerated(REGISTRY, dir);
++      writeFileSync(join(dir, CLAUDE_MANIFEST_PATH), `${JSON.stringify(variant, null, 2)}\n`);
++      expect(driftReport(REGISTRY, dir)).toEqual([`stale ${CLAUDE_MANIFEST_PATH}`]);
++      expect(main(["--check"], dir)).toBe(1);
++      expect(main(["--write"], dir)).toBe(0);
++      expect(driftReport(REGISTRY, dir)).toEqual([]);
++      expect(manifest(dir)).toEqual({ ...MANIFEST, agents });
++    }
++  });
++
++  it("fail without writing when the source manifest is missing or malformed", () => {
++    for (const content of [null, "{", "[]", "null"]) {
++      const dir = root();
++      if (content === null) rmSync(join(dir, CLAUDE_MANIFEST_PATH));
++      else writeFileSync(join(dir, CLAUDE_MANIFEST_PATH), content);
++      expect(() => driftReport(REGISTRY, dir)).toThrow(content === null ? "missing source manifest" : "malformed source manifest");
++      expect(() => writeGenerated(REGISTRY, dir)).toThrow("source manifest");
++      expect(main(["--check"], dir)).toBe(1);
++      expect(main(["--write"], dir)).toBe(1);
++      expect(readdirSync(dir).sort()).toEqual(content === null ? [".claude-plugin", "agents"] : [".claude-plugin", "agents"]);
++    }
++  });
+ });
+ 
+ describe("hand-written dispatch and setup rules", () => {
+@@ -251,7 +328,8 @@ describe("hand-written dispatch and setup rules", () => {
+     expect(native).toContain("`pstack-<family>-<effort>`");
+     expect(native).toContain("`spawn_subagent`");
+     expect(native).toContain("A headless Grok parent uses auto mode");
+-    expect(dispatch).toContain("--parent <claude|codex|grok>");
++    expect(native).toContain("`invoke_subagent` with `TypeName: poteto-agent`");
++    expect(dispatch).toContain("--parent <claude|codex|grok|agy>");
+   });
+ 
+   it("normalizes rolling-alias pins and keeps predecessors before any runtime route", () => {
+@@ -611,7 +689,7 @@ describe("resolveLane", () => {
+     expect(() => resolveLane(request({ parent: "claude" })))
+       .toThrow("provider claude is native to parent claude; use the parent subagent primitive");
+     expect(() => resolveLane(request({ provider: "kiro" }))).toThrow("provider must be one of: claude, codex, grok, devin, opencode, dsh, amp, agy, cursor, muse");
+-    expect(() => resolveLane(request({ parent: "kiro" }))).toThrow("parent must be one of: claude, codex, grok");
++    expect(() => resolveLane(request({ parent: "kiro" }))).toThrow("parent must be one of: claude, codex, grok, agy");
+     expect(() => resolveLane(request({ mode: "full" }))).toThrow("mode must be one of: read-only, isolated-write");
+     expect(() => resolveLane(request({ model: " " }))).toThrow("model is required");
+   });
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/registry/render.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/registry/render.ts
+index cfa4278..bb5b42e 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/registry/render.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/registry/render.ts
+@@ -14,8 +14,11 @@ export const WRITE_COMMAND = "bun runner/registry/render.ts --write";
+ const WRITE_HINT = `Run \`${WRITE_COMMAND}\` from plugins/pstack/skills/poteto-mode/scripts.`;
+ const PLUGIN_ROOT = join(import.meta.dir, "../../../../..");
+ const AGENT = /^pstack-.*\.md$/;
++export const SHARED_AGENTS_DIR = "agents";
++export const CLAUDE_AGENTS_DIR = "claude-agents";
+ export const GROK_AGENTS_DIR = "grok-agents";
+-const GROK_AGENTS = ["poteto-agent", "comment-sicko"] as const;
++export const CLAUDE_MANIFEST_PATH = ".claude-plugin/plugin.json";
++const SHARED_AGENTS = ["poteto-agent", "comment-sicko"] as const;
+ 
+ const SHEET_HEADER = [
+   "# pstack model configuration",
+@@ -175,40 +178,71 @@ export function renderCatalog(registry: Registry): GeneratedFile {
+   return { path: CATALOG_PATH, content: lines.join("\n") };
+ }
+ 
+-export function renderNativeAgents(registry: Registry): readonly GeneratedFile[] {
++function nativeAgentNames(registry: Registry): readonly { readonly name: string; readonly family: Registry["families"][number]; readonly effort: string }[] {
+   return registry.families.filter((family) => family.provider === "claude").flatMap((family) =>
+-    effortsOf(family).map((effort) => {
+-      const name = `pstack-${family.name}-${effort}`;
+-      return {
+-        path: `agents/${name}.md`,
+-        content: [
+-          "---",
+-          `name: ${name}`,
+-          `description: Native Claude lane for pstack roles configured as ${family.provider}:${family.model}@${effort}.`,
+-          `model: ${family.model}`,
+-          `effort: ${effort}`,
+-          "disallowedTools: Agent, Task",
+-          "---",
+-          "",
+-          `# pstack ${family.label} lane`,
+-          "",
+-          "Execute only the task and path scope the parent assigns. Read the grounding artifacts by path. Do not choose another model, spawn another agent, or start a pstack workflow. If the assignment is read-only, do not modify files. Return the requested artifact or verdict plus a concise rationale.",
+-          "",
+-        ].join("\n"),
+-      };
+-    })
++    effortsOf(family).map((effort) => ({ name: `pstack-${family.name}-${effort}`, family, effort }))
+   );
+ }
+ 
++const nativeAgentPath = (name: string): string => `${CLAUDE_AGENTS_DIR}/${name}.md`;
++
++export function claudeManifestAgents(registry: Registry): readonly string[] {
++  return [
++    ...SHARED_AGENTS.map((name) => `${SHARED_AGENTS_DIR}/${name}.md`),
++    ...nativeAgentNames(registry).map(({ name }) => nativeAgentPath(name)),
++  ].map((path) => `./${path}`);
++}
++
++export function renderNativeAgents(registry: Registry): readonly GeneratedFile[] {
++  return nativeAgentNames(registry).map(({ name, family, effort }) => ({
++    path: nativeAgentPath(name),
++    content: [
++      "---",
++      `name: ${name}`,
++      `description: Native Claude lane for pstack roles configured as ${family.provider}:${family.model}@${effort}.`,
++      `model: ${family.model}`,
++      `effort: ${effort}`,
++      "disallowedTools: Agent, Task",
++      "---",
++      "",
++      `# pstack ${family.label} lane`,
++      "",
++      "Execute only the task and path scope the parent assigns. Read the grounding artifacts by path. Do not choose another model, spawn another agent, or start a pstack workflow. If the assignment is read-only, do not modify files. Return the requested artifact or verdict plus a concise rationale.",
++      "",
++    ].join("\n"),
++  }));
++}
++
++export function renderClaudeManifest(registry: Registry, pluginRoot: string): GeneratedFile {
++  const source = read(join(pluginRoot, CLAUDE_MANIFEST_PATH));
++  if (source === null) throw new Error(`missing source manifest ${CLAUDE_MANIFEST_PATH}`);
++  let manifest: unknown;
++  try {
++    manifest = JSON.parse(source);
++  } catch (error) {
++    throw new Error(`malformed source manifest ${CLAUDE_MANIFEST_PATH}: ${error instanceof Error ? error.message : String(error)}`);
++  }
++  if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
++    throw new Error(`malformed source manifest ${CLAUDE_MANIFEST_PATH}: not a JSON object`);
++  }
++  const projected = { ...manifest, agents: claudeManifestAgents(registry) };
++  return { path: CLAUDE_MANIFEST_PATH, content: `${JSON.stringify(projected, null, 2)}\n` };
++}
++
+ export function renderGrokAgents(pluginRoot: string): readonly GeneratedFile[] {
+-  return GROK_AGENTS.flatMap((name) => {
+-    const content = read(join(pluginRoot, `agents/${name}.md`));
++  return SHARED_AGENTS.flatMap((name) => {
++    const content = read(join(pluginRoot, `${SHARED_AGENTS_DIR}/${name}.md`));
+     return content === null ? [] : [{ path: `${GROK_AGENTS_DIR}/${name}.md`, content }];
+   });
+ }
+ 
+ function generated(registry: Registry, pluginRoot: string): readonly GeneratedFile[] {
+-  return [renderCatalog(registry), ...renderNativeAgents(registry), ...renderGrokAgents(pluginRoot)];
++  return [
++    renderCatalog(registry),
++    ...renderNativeAgents(registry),
++    renderClaudeManifest(registry, pluginRoot),
++    ...renderGrokAgents(pluginRoot),
++  ];
+ }
+ 
+ function read(path: string): string | null {
+@@ -228,7 +262,11 @@ function strays(registry: Registry, pluginRoot: string): string[] {
+   const expected = new Set(
+     [...renderNativeAgents(registry), ...renderGrokAgents(pluginRoot)].map((file) => file.path)
+   );
+-  return [...listed(pluginRoot, "agents", AGENT), ...listed(pluginRoot, GROK_AGENTS_DIR, /\.md$/)]
++  return [
++    ...listed(pluginRoot, SHARED_AGENTS_DIR, AGENT),
++    ...listed(pluginRoot, CLAUDE_AGENTS_DIR, AGENT),
++    ...listed(pluginRoot, GROK_AGENTS_DIR, /\.md$/),
++  ]
+     .filter((path) => !expected.has(path))
+     .sort();
+ }
+@@ -256,7 +294,7 @@ export function writeGenerated(registry: Registry, pluginRoot: string): void {
+   for (const path of strays(registry, pluginRoot)) rmSync(join(pluginRoot, path));
+ }
+ 
+-export function main(argv: readonly string[], pluginRoot = PLUGIN_ROOT): number {
++function command(argv: readonly string[], pluginRoot: string): number {
+   if (argv.length === 1 && argv[0] === "--write") {
+     writeGenerated(REGISTRY, pluginRoot);
+     return 0;
+@@ -271,4 +309,13 @@ export function main(argv: readonly string[], pluginRoot = PLUGIN_ROOT): number
+   return 64;
+ }
+ 
++export function main(argv: readonly string[], pluginRoot = PLUGIN_ROOT): number {
++  try {
++    return command(argv, pluginRoot);
++  } catch (error) {
++    process.stderr.write(`error: ${error instanceof Error ? error.message : String(error)}\n`);
++    return 1;
++  }
++}
++
+ if (import.meta.main) process.exit(main(Bun.argv.slice(2)));
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/run.test.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/run.test.ts
+index 1eec9fb..f5dec92 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/run.test.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/run.test.ts
+@@ -2034,6 +2034,33 @@ describe("childEnvironment", () => {
+       PATH: "/bin",
+       GROK_HOME: "/grok",
+     });
++    const agyParent = {
++      ...source,
++      ANTIGRAVITY_PLUGIN_CLI_TOKEN: "t",
++      ANTIGRAVITY_CONVERSATION_ID: "c",
++      ANTIGRAVITYX: "kept",
++      AGY_CONFIG_DIR: "/agy/config",
++    };
++    expect(childEnvironment(laneOf({ ...options("claude"), parent: "agy", mode: "read-only" }), agyParent)).toEqual({
++      PATH: "/bin",
++      CODEX_THREAD_ID: "codex",
++      CODEX_CI: "1",
++      CLAUDECODE: "1",
++      CLAUDE_CODE_CHILD_SESSION: "1",
++      KEEP_ME: "yes",
++      ANTIGRAVITYX: "kept",
++      AGY_CONFIG_DIR: "/agy/config",
++    });
++    expect(childEnvironment(laneOf({ ...options("codex"), parent: "agy", mode: "read-only" }), agyParent)).toEqual({
++      PATH: "/bin",
++      CODEX_THREAD_ID: "codex",
++      CODEX_CI: "1",
++      CLAUDECODE: "1",
++      CLAUDE_CODE_CHILD_SESSION: "1",
++      KEEP_ME: "yes",
++      ANTIGRAVITYX: "kept",
++      AGY_CONFIG_DIR: "/agy/config",
++    });
+   });
+ 
+   it("passes a Grok lane only allowlisted variables in both modes", () => {
+@@ -3213,3 +3240,113 @@ process.exit(130);`);
+     expect(existsSync(input.receiptPath)).toBe(false);
+   });
+ });
++
++describe("Antigravity CLI parent", () => {
++  const PARENT_VARIABLES = {
++    ANTIGRAVITY_PLUGIN_CLI_TOKEN: "plugin-token",
++    ANTIGRAVITY_PERM_GRANTS: "grants",
++    ANTIGRAVITY_SIDECAR_UI_TOKEN: "sidecar-token",
++    ANTIGRAVITY_FUTURE_MARKER: "unknown",
++    AGY_CLI_DISABLE_AUTO_UPDATE: "1",
++    AGY_CONFIG_DIR: "/tmp/agy root/config",
++  };
++  const CAPTURE = (path: string) => `appendFileSync(${JSON.stringify(path)}, JSON.stringify([stage, Object.fromEntries(Object.entries(process.env)
++  .filter(([key]) => /^(ANTIGRAVITY_|AGY_)/.test(key) || key === "HOME").sort(([a], [b]) => a.localeCompare(b)))]) + "\\n");
++`;
++  const MODELS = "gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n";
++
++  function captured(path: string): [string, Record<string, string>][] {
++    return readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));
++  }
++
++  function fakeAgy(turn: string, capture: string, models = MODELS): void {
++    writeFileSync(join(bin, "agy"), `#!/usr/bin/env bun
++import { appendFileSync } from "node:fs";
++const args = process.argv.slice(2);
++const stage = args[0] === "models" ? "preflight" : "model";
++${CAPTURE(capture)}
++if (stage === "preflight") {
++  process.stdout.write(${JSON.stringify(models)});
++  process.exit(0);
++}
++await Bun.stdin.text();
++const result = (body) => console.log(JSON.stringify({ event: "result", result: { conversation_id: "a2", status: "SUCCESS", response: "", ...body } }));
++${turn}
++`);
++    chmodSync(join(bin, "agy"), 0o755);
++  }
++
++  beforeEach(() => {
++    Object.assign(process.env, PARENT_VARIABLES);
++  });
++  afterEach(() => {
++    for (const key of Object.keys(PARENT_VARIABLES)) delete process.env[key];
++  });
++
++  for (const provider of ["claude", "codex"] as const) {
++    it(`strips every ANTIGRAVITY_* variable and keeps AGY_* and HOME for an inherit-policy ${provider} child on preflight and launch`, async () => {
++      const capture = join(scratch, `${provider}-env`);
++      writeFileSync(join(bin, provider), fake.replace("const startedPath =", `${CAPTURE(capture)}const startedPath =`));
++      const input = { ...options(provider, `agy-parent-${provider}`), parent: "agy" };
++      const result = await runLane(laneOf(input));
++      expect(result.exitCode).toBe(0);
++      const kept = {
++        AGY_CLI_DISABLE_AUTO_UPDATE: "1",
++        AGY_CONFIG_DIR: "/tmp/agy root/config",
++        HOME: process.env.HOME!,
++      };
++      expect(captured(capture)).toEqual([["preflight", kept], ["model", kept]]);
++      expect(receipt(input.receiptPath)).toMatchObject({ status: "complete", parent: "agy", provider, model: input.model, effort: input.effort });
++    });
++  }
++
++  it("runs an explicit agy descriptor through the runner with only the allowlist on preflight and launch", async () => {
++    const capture = join(scratch, "agy-env");
++    fakeAgy(`result({ response: "AGY_OK\\n" });`, capture);
++    const input: LaneRequest = { ...options("grok", "agy-parent-agy"), parent: "agy", provider: "agy", model: "gemini-3.8-flash", effort: "high" };
++    const result = await runLane(laneOf(input));
++    expect(result.exitCode).toBe(0);
++    expect(captured(capture)).toEqual([["preflight", { HOME: process.env.HOME! }], ["model", { HOME: process.env.HOME! }]]);
++    const saved = receipt(input.receiptPath);
++    expect(saved).toMatchObject({
++      status: "complete",
++      parent: "agy",
++      provider: "agy",
++      model: "gemini-3.8-flash",
++      effort: "high",
++      mode: "read-only",
++      writerSandbox: null,
++      modelEvidence: "pinned-argv",
++      sessionId: "a2",
++      preflight: { status: "passed", evidence: "model gemini-3.8-flash-high listed" },
++    });
++    expect(saved.argv).toContain("gemini-3.8-flash-high");
++    expect(readFileSync(input.outputPath, "utf8")).toBe("AGY_OK");
++  });
++
++  it("refuses a bounded agy writer from an agy parent before launch", () => {
++    const input: LaneRequest = { ...options("grok", "agy-parent-writer"), parent: "agy", provider: "agy", model: "gemini-3.8-flash", effort: "high", mode: "isolated-write" };
++    expect(() => laneOf(input)).toThrow("provider agy does not support isolated-write");
++    expect(existsSync(input.receiptPath)).toBe(false);
++  });
++
++  it("records an unavailable or denied agy lane once and never falls back to another model", async () => {
++    const unavailableCapture = join(scratch, "agy-unavailable-env");
++    fakeAgy(`result({ response: "UNEXPECTED" });`, unavailableCapture, "gemini-3.8-flash-low\tGemini 3.8 Flash (Low)\n");
++    const unavailable: LaneRequest = { ...options("grok", "agy-parent-unavailable"), parent: "agy", provider: "agy", model: "gemini-3.8-flash", effort: "high" };
++    const unavailableResult = await runLane(laneOf(unavailable));
++    expect(unavailableResult.exitCode).toBe(69);
++    expect(unavailableResult.receipt).toMatchObject({ status: "unavailable-model", model: "gemini-3.8-flash", preflight: { status: "failed" } });
++    expect(captured(unavailableCapture).map(([stage]) => stage)).toEqual(["preflight"]);
++    expect(existsSync(unavailable.outputPath)).toBe(false);
++
++    const deniedCapture = join(scratch, "agy-denied-env");
++    fakeAgy(`result({ denied_actions: [{ action: "command", display_name: "RunCommand" }] });`, deniedCapture);
++    const denied: LaneRequest = { ...options("grok", "agy-parent-denied"), parent: "agy", provider: "agy", model: "gemini-3.8-flash", effort: "high" };
++    const deniedResult = await runLane(laneOf(denied));
++    expect(deniedResult.exitCode).toBe(70);
++    expect(deniedResult.receipt).toMatchObject({ status: "child-failed", model: "gemini-3.8-flash", error: { message: "agy denied a tool that needed approval" } });
++    expect(captured(deniedCapture).map(([stage]) => stage)).toEqual(["preflight", "model"]);
++    expect(existsSync(denied.outputPath)).toBe(false);
++  });
++});
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/run.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/run.ts
+index 7c8172a..dbbd5e9 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/run.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/run.ts
+@@ -183,7 +183,10 @@ export function childEnvironment(
+     ...Object.fromEntries(Object.entries(source).filter(([key]) => keep(key))),
+     ...(policy.kind === "allowlist" ? policy.set : undefined),
+   };
+-  for (const key of PARENTS[lane.parent].identity) delete result[key];
++  const parent: { readonly identity: readonly string[]; readonly identityPrefixes: readonly string[] } = PARENTS[lane.parent];
++  for (const key of Object.keys(result)) {
++    if (parent.identity.includes(key) || parent.identityPrefixes.some((prefix) => key.startsWith(prefix))) delete result[key];
++  }
+   return result;
+ }
+ 
+diff --git a/plugins/pstack/skills/poteto-mode/scripts/runner/types.ts b/plugins/pstack/skills/poteto-mode/scripts/runner/types.ts
+index 7f74a05..b665626 100644
+--- a/plugins/pstack/skills/poteto-mode/scripts/runner/types.ts
++++ b/plugins/pstack/skills/poteto-mode/scripts/runner/types.ts
+@@ -9,6 +9,7 @@ export const PARENTS = {
+       "CLAUDE_CODE_SESSION_ID",
+       "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS",
+     ],
++    identityPrefixes: [],
+   },
+   codex: {
+     harness: "Codex",
+@@ -23,12 +24,21 @@ export const PARENTS = {
+       "CODEX_SANDBOX_NETWORK_DISABLED",
+       "CODEX_INTERNAL_ORIGINATOR_OVERRIDE",
+     ],
++    identityPrefixes: [],
+   },
+   grok: {
+     harness: "Grok",
+     native: "spawn_subagent",
+     explicitLaneRoute: "runner",
+     identity: ["GROK_SESSION_ID", "GROK_AGENT"],
++    identityPrefixes: [],
++  },
++  agy: {
++    harness: "Antigravity CLI",
++    native: "invoke_subagent",
++    explicitLaneRoute: "runner",
++    identity: [],
++    identityPrefixes: ["ANTIGRAVITY_"],
+   },
+ } as const;
+ export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra", "default"] as const;
+-- 
+2.56.1
+
