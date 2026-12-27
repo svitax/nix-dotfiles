@@ -42,6 +42,10 @@ in
             id = "muse-glimmer-1.5";
             name = "Muse Glimmer 1.5";
             reasoning = true;
+            input = [
+              "text"
+              "image"
+            ];
             thinkingLevelMap = {
               off = null;
               minimal = null;

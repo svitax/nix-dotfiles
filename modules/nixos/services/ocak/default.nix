@@ -28,6 +28,13 @@ let
         hash = "sha256-5HvZar158ne4anOGm4zc0pI2uKOikpQK/2CM9eqSEzk=";
       };
     }
+    {
+      name = "mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";
+      path = pkgs.fetchurl {
+        url = "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF/resolve/916bf4e6737f6e99751310a7d4c569f21da516aa/mmproj-Muse-Glimmer-1.5-30B-INT4.gguf";
+        hash = "sha256-e3zK8NBXMtQsbEGt0WYWCGz/30JsfFW5Rg24JCnaKCc=";
+      };
+    }
   ];
 
   drafter =
