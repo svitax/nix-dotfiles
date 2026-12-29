@@ -18,11 +18,6 @@ buildNpmPackage (finalAttrs: {
 
   npmDepsHash = "sha256-mM4IjU8aeIQOyGwvG0T5rhvCFo+XhjQ4tfScnAYZLg4=";
 
-  patches = [
-    ./searxng-categories.patch
-    ./local-video.patch
-  ];
-
   postPatch = ''
     substituteInPlace video-local.ts \
       --replace-fail '"yt-dlp"' '"${lib.getExe yt-dlp}"' \

@@ -16,11 +16,22 @@ let
   withPatches =
     dir: pkg:
     if hasPatches dir then
-      pkg.overrideAttrs (old: {
-        patches =
-          (old.patches or [ ])
-          ++ map (file: dir + "/patches/${file}") (builtins.attrNames (builtins.readDir (dir + "/patches")));
-      })
+      let
+        patches = map (file: dir + "/patches/${file}") (
+          builtins.attrNames (builtins.readDir (dir + "/patches"))
+        );
+      in
+      pkg.overrideAttrs (
+        old:
+        {
+          patches = (old.patches or [ ]) ++ patches;
+        }
+        // lib.optionalAttrs (old ? npmDeps) {
+          npmDeps = old.npmDeps.overrideAttrs (deps: {
+            patches = (deps.patches or [ ]) ++ patches;
+          });
+        }
+      )
     else
       pkg;
 
