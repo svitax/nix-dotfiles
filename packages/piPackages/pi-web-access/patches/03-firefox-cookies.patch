@@ -1,0 +1,326 @@
+diff --git a/chrome-cookies.ts b/chrome-cookies.ts
+index 17894ff..16c50ad 100644
+--- a/chrome-cookies.ts
++++ b/chrome-cookies.ts
+@@ -12,6 +12,8 @@ interface BrowserConfig {
+ 	name: string;
+ 	baseDir: string;
+ 	usesLocalAppData?: boolean;
++	usesRoamingAppData?: boolean;
++	engine?: "firefox";
+ 	keychainService?: string;
+ 	keychainAccount?: string;
+ 	secretToolApp?: string;
+@@ -73,16 +75,23 @@ const MACOS_BROWSER_CONFIGS: BrowserConfig[] = [
+ 	{ id: "chrome", name: "Chrome", baseDir: "Library/Application Support/Google/Chrome", keychainService: "Chrome Safe Storage", keychainAccount: "Chrome" },
+ 	{ id: "brave", name: "Brave", baseDir: "Library/Application Support/BraveSoftware/Brave-Browser", keychainService: "Brave Safe Storage", keychainAccount: "Brave" },
+ 	{ id: "arc", name: "Arc", baseDir: "Library/Application Support/Arc/User Data", keychainService: "Arc Safe Storage", keychainAccount: "Arc" },
++	{ id: "firefox", name: "Firefox", baseDir: "Library/Application Support/Firefox", engine: "firefox" },
++	{ id: "librewolf", name: "LibreWolf", baseDir: "Library/Application Support/librewolf", engine: "firefox" },
+ ];
+ 
+ const LINUX_BROWSER_CONFIGS: BrowserConfig[] = [
+ 	{ id: "chromium", name: "Chromium", baseDir: ".config/chromium", secretToolApp: "chromium", kwalletFolder: "Chromium Keys", kwalletEntry: "Chromium Safe Storage" },
+ 	{ id: "chrome", name: "Chrome", baseDir: ".config/google-chrome", secretToolApp: "chrome", kwalletFolder: "Chrome Keys", kwalletEntry: "Chrome Safe Storage" },
++	{ id: "firefox", name: "Firefox", baseDir: ".mozilla/firefox", engine: "firefox" },
++	{ id: "librewolf", name: "LibreWolf", baseDir: ".config/librewolf", engine: "firefox" },
++	{ id: "librewolf", name: "LibreWolf", baseDir: ".librewolf", engine: "firefox" },
+ ];
+ 
+ const WINDOWS_BROWSER_CONFIGS: BrowserConfig[] = [
+ 	{ id: "chrome", name: "Chrome", baseDir: "Google/Chrome/User Data", usesLocalAppData: true },
+ 	{ id: "edge", name: "Edge", baseDir: "Microsoft/Edge/User Data", usesLocalAppData: true },
++	{ id: "firefox", name: "Firefox", baseDir: "Mozilla/Firefox", usesRoamingAppData: true, engine: "firefox" },
++	{ id: "librewolf", name: "LibreWolf", baseDir: "librewolf", usesRoamingAppData: true, engine: "firefox" },
+ ];
+ 
+ const browserPasswordCache = new Map<string, Promise<BrowserPassword[]>>();
+@@ -134,7 +143,7 @@ export async function getBrowserCookiesForHosts(
+ 		return null;
+ 	}
+ 	if (configs.length === 0) {
+-		setCookieDiagnostic("Chromium cookie extraction is unsupported on this platform.");
++		setCookieDiagnostic("Browser cookie extraction is unsupported on this platform.");
+ 		return null;
+ 	}
+ 
+@@ -142,7 +151,7 @@ export async function getBrowserCookiesForHosts(
+ 	const rawProfile = typeof options.profile === "string" ? options.profile.trim() : "";
+ 	const requestedProfile = normalizeProfileName(options.profile);
+ 	if (rawProfile && !requestedProfile) {
+-		setCookieDiagnostic("Configured Chromium profile must be a profile directory name, not a path.");
++		setCookieDiagnostic("Configured browser profile must be a profile directory name, not a path.");
+ 		return null;
+ 	}
+ 	const requiredCookies = normalizeCookieNames(options.requiredCookies);
+@@ -163,7 +172,9 @@ export async function getBrowserCookiesForHosts(
+ 	let sawDecryptionFailure = false;
+ 
+ 	for (const config of configs) {
+-		const profiles = requestedProfile ? [requestedProfile] : listBrowserProfiles(home, config);
++		const profiles = !requestedProfile ? listBrowserProfiles(home, config)
++			: config.engine === "firefox" ? listBrowserProfiles(home, config).filter((profile) => profile.split("/").pop() === requestedProfile)
++			: [requestedProfile];
+ 		for (const profile of profiles) {
+ 			const profilePath = resolveProfilePath(home, config, profile);
+ 			if (profilePath === "outside-root") {
+@@ -189,8 +200,9 @@ export async function getBrowserCookiesForHosts(
+ 				copySidecar(cookiesPath, tempDb, "-wal");
+ 				copySidecar(cookiesPath, tempDb, "-shm");
+ 
++				const firefox = config.engine === "firefox";
+ 				if (requiredCookies?.length) {
+-					const preflight = await hasCookieNames(tempDb, hosts, requiredCookies);
++					const preflight = await hasCookieNames(tempDb, hosts, requiredCookies, firefox);
+ 					if (preflight.failure) {
+ 						sawBackendFailure = preflight.failure;
+ 						recordCookieAttempt(attempts, config, profile, preflight.failure === "unavailable" ? "sqlite-unavailable" : "sqlite-query-failed");
+@@ -203,26 +215,28 @@ export async function getBrowserCookiesForHosts(
+ 					sawRequiredCookies = true;
+ 				}
+ 
+-				const browserPasswords = currentPlatform === "win32" ? [] : await readBrowserPasswords(config, currentPlatform);
++				const browserPasswords = firefox || currentPlatform === "win32" ? [] : await readBrowserPasswords(config, currentPlatform);
+ 				for (const password of browserPasswords) if (password.warning) warningSet.add(password.warning);
+-				const windowsKey = currentPlatform === "win32" ? await readWindowsEncryptionKey(config, home) : null;
++				const windowsKey = !firefox && currentPlatform === "win32" ? await readWindowsEncryptionKey(config, home) : null;
+ 				const browserKeys = browserPasswords.flatMap((password) => password.value
+ 					? [pbkdf2Sync(password.value, "saltysalt", currentPlatform === "darwin" ? 1003 : 1, 16, "sha1")]
+ 					: []);
+-				if (currentPlatform === "win32" ? !windowsKey : browserKeys.length === 0) {
++				if (!firefox && (currentPlatform === "win32" ? !windowsKey : browserKeys.length === 0)) {
+ 					warningSet.add(currentPlatform === "win32"
+ 						? `Could not read ${config.name} Windows cookie encryption key`
+ 						: `Could not read ${config.name} cookie encryption password`);
+ 					recordCookieAttempt(attempts, config, profile, "password-read-failed");
+ 					continue;
+ 				}
+-				const metaVersion = await readMetaVersion(tempDb);
++				const metaVersion: { value: number | null; failure?: SqliteFailure } = firefox ? { value: 0 } : await readMetaVersion(tempDb);
+ 				if (metaVersion.failure) {
+ 					sawBackendFailure = metaVersion.failure;
+ 					recordCookieAttempt(attempts, config, profile, metaVersion.failure === "unavailable" ? "sqlite-unavailable" : "sqlite-query-failed");
+ 				}
+ 				if (metaVersion.value === null) continue;
+-				const rowsResult = await queryCookieRows(tempDb, hosts, cookieNames ?? null, Boolean(options.requestUrl));
++				const rowsResult = firefox
++					? await queryFirefoxCookieRows(tempDb, hosts, cookieNames ?? null, Boolean(options.requestUrl))
++					: await queryCookieRows(tempDb, hosts, cookieNames ?? null, Boolean(options.requestUrl));
+ 				if (rowsResult.status === "failure") {
+ 					sawBackendFailure = rowsResult.failure;
+ 					recordCookieAttempt(attempts, config, profile, rowsResult.failure === "unavailable" ? "sqlite-unavailable" : "sqlite-query-failed");
+@@ -300,15 +314,15 @@ export async function getBrowserCookiesForHosts(
+ 	if (sawBackendFailure === "unavailable") {
+ 		setCookieDiagnostic("SQLite backend unavailable: install sqlite3 or use a runtime with SQLite support.", attempts);
+ 	} else if (sawBackendFailure === "query") {
+-		setCookieDiagnostic("SQLite query failed while reading the copied Chromium cookie database.", attempts);
++		setCookieDiagnostic("SQLite query failed while reading the copied browser cookie database.", attempts);
+ 	} else if (sawUnsafeProfilePath) {
+-		setCookieDiagnostic("Configured Chromium profile must resolve inside the browser profile root.", attempts);
++		setCookieDiagnostic("Configured browser profile must resolve inside the browser profile root.", attempts);
+ 	} else if (!sawCookieDatabase) {
+ 		setCookieDiagnostic(requestedProfile
+-			? `Chromium profile '${requestedProfile}' does not contain a cookie database.`
+-			: "No detected Chromium profile contains a cookie database.", attempts);
++			? `Browser profile '${requestedProfile}' does not contain a cookie database.`
++			: "No detected browser profile contains a cookie database.", attempts);
+ 	} else if (requiredCookies?.length && !sawRequiredCookies) {
+-		setCookieDiagnostic(`No detected Chromium profile contains the required ${options.requiredLabel ?? "browser"} cookies.`, attempts);
++		setCookieDiagnostic(`No detected browser profile contains the required ${options.requiredLabel ?? "browser"} cookies.`, attempts);
+ 	} else if (sawWindowsAppBoundCookie) {
+ 		setCookieDiagnostic("Windows Chromium v20 app-bound cookies are not supported.", attempts);
+ 	} else if (warningSet.size > 0) {
+@@ -317,8 +331,8 @@ export async function getBrowserCookiesForHosts(
+ 		setCookieDiagnostic(`Required ${options.requiredLabel ?? "browser"} cookies could not be decrypted.`, attempts);
+ 	} else if (!sawAnyHostCookie) {
+ 		setCookieDiagnostic(options.requestUrl
+-			? "No detected Chromium profile contains cookies for the requested URL."
+-			: "No detected Chromium profile contains cookies for the requested host.", attempts);
++			? "No detected browser profile contains cookies for the requested URL."
++			: "No detected browser profile contains cookies for the requested host.", attempts);
+ 	} else {
+ 		setCookieDiagnostic("Required Gemini cookies were not available or could not be decrypted.", attempts);
+ 	}
+@@ -384,6 +398,10 @@ function resolveProfilePath(home: string, config: BrowserConfig, profile: string
+ }
+ 
+ function cookieDatabasePath(profilePath: string, config: BrowserConfig): string | null {
++	if (config.engine === "firefox") {
++		const firefoxCookies = join(profilePath, "cookies.sqlite");
++		return existsSync(firefoxCookies) ? firefoxCookies : null;
++	}
+ 	const networkCookies = join(profilePath, "Network", "Cookies");
+ 	if (config.usesLocalAppData && existsSync(networkCookies)) return networkCookies;
+ 	const legacyCookies = join(profilePath, "Cookies");
+@@ -394,9 +412,9 @@ function cookieDatabasePath(profilePath: string, config: BrowserConfig): string
+ }
+ 
+ function browserBasePath(home: string, config: BrowserConfig): string {
+-	return config.usesLocalAppData
+-		? join(process.env.LOCALAPPDATA || join(home, "AppData", "Local"), config.baseDir)
+-		: join(home, config.baseDir);
++	if (config.usesLocalAppData) return join(process.env.LOCALAPPDATA || join(home, "AppData", "Local"), config.baseDir);
++	if (config.usesRoamingAppData) return join(process.env.APPDATA || join(home, "AppData", "Roaming"), config.baseDir);
++	return join(home, config.baseDir);
+ }
+ 
+ function normalizeCookieNames(names: string[] | undefined): string[] | undefined {
+@@ -411,6 +429,7 @@ function normalizeHosts(hosts: string[]): string[] {
+ 
+ function listBrowserProfiles(home: string, config: BrowserConfig): string[] {
+ 	const basePath = browserBasePath(home, config);
++	if (config.engine === "firefox") return listFirefoxProfiles(basePath);
+ 	if (!existsSync(basePath)) return ["Default"];
+ 	const profiles = new Set<string>();
+ 	try {
+@@ -423,6 +442,34 @@ function listBrowserProfiles(home: string, config: BrowserConfig): string[] {
+ 	return [...profiles].sort(compareProfileNames);
+ }
+ 
++function listFirefoxProfiles(basePath: string): string[] {
++	let ini: string;
++	try {
++		ini = readFileSync(join(basePath, "profiles.ini"), "utf8");
++	} catch {
++		return [];
++	}
++	const sections = ini.split(/^\[/m).map((block) => {
++		const [header = "", ...lines] = block.split(/\r?\n/);
++		const values = new Map<string, string>();
++		for (const line of lines) {
++			const eq = line.indexOf("=");
++			if (eq > 0) values.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
++		}
++		return { name: header.replace(/\].*$/, ""), values };
++	});
++	const installDefaults = new Set(sections.filter((section) => section.name.startsWith("Install")).map((section) => section.values.get("Default")));
++	return sections
++		.filter((section) => section.name.startsWith("Profile") && section.values.get("IsRelative") === "1" && section.values.get("Path"))
++		.map((section) => {
++			const path = section.values.get("Path")!;
++			return { path, rank: installDefaults.has(path) ? 0 : section.values.get("Default") === "1" ? 1 : 2 };
++		})
++		.filter(({ path }) => existsSync(join(basePath, path, "cookies.sqlite")))
++		.sort((a, b) => a.rank - b.rank)
++		.map(({ path }) => path);
++}
++
+ function compareProfileNames(a: string, b: string): number {
+ 	const key = (name: string): [number, number] => {
+ 		if (name === "Default") return [0, 0];
+@@ -662,8 +709,10 @@ async function readMetaVersion(dbPath: string): Promise<{ value: number | null;
+ 	return { value: 0 };
+ }
+ 
+-async function hasCookieNames(dbPath: string, hosts: string[], names: string[]): Promise<{ present: boolean; failure?: SqliteFailure }> {
+-	const result = await runSqliteQuery(dbPath, `SELECT DISTINCT name FROM cookies WHERE ${buildCookieWhere(hosts, names)}`);
++async function hasCookieNames(dbPath: string, hosts: string[], names: string[], firefox: boolean): Promise<{ present: boolean; failure?: SqliteFailure }> {
++	const result = await runSqliteQuery(dbPath, firefox
++		? `SELECT DISTINCT name FROM moz_cookies WHERE ${buildCookieWhere(hosts, names, "host")} AND originAttributes = ''`
++		: `SELECT DISTINCT name FROM cookies WHERE ${buildCookieWhere(hosts, names)}`);
+ 	if (result.status === "failure") return { present: false, failure: result.failure };
+ 	const present = new Set(result.rows.map((row) => typeof row.name === "string" ? row.name : ""));
+ 	return { present: names.every((name) => present.has(name)) };
+@@ -679,6 +728,12 @@ async function queryCookieRows(dbPath: string, hosts: string[], names: Iterable<
+ 	return runSqliteQuery(dbPath, `SELECT name, value, host_key, ${pathExpr}, ${expiresExpr} AS expires_utc, hex(encrypted_value) AS encrypted_value_hex FROM cookies WHERE ${buildCookieWhere(hosts, names ?? undefined)}${expiryFilter}${partitionFilter} ORDER BY length(path) DESC, ${expiresExpr} ASC`);
+ }
+ 
++async function queryFirefoxCookieRows(dbPath: string, hosts: string[], names: Iterable<string> | null, filterExpired: boolean): Promise<QueryResult> {
++	const expirySeconds = "CASE WHEN expiry > 100000000000 THEN expiry / 1000 ELSE expiry END";
++	const expiryFilter = filterExpired ? ` AND ${expirySeconds} > ${Math.floor(Date.now() / 1000)}` : "";
++	return runSqliteQuery(dbPath, `SELECT name, value, host AS host_key, path FROM moz_cookies WHERE ${buildCookieWhere(hosts, names ?? undefined, "host")} AND originAttributes = ''${expiryFilter} ORDER BY length(path) DESC`);
++}
++
+ async function readCookieColumns(dbPath: string): Promise<{ status: "success"; columns: Set<string> } | { status: "failure"; failure: SqliteFailure }> {
+ 	const result = await runSqliteQuery(dbPath, "PRAGMA table_info(cookies)");
+ 	if (result.status === "failure") return result;
+@@ -715,13 +770,13 @@ function pathMatches(requestPath: string, cookiePath: string): boolean {
+ 	return requestPath[cookiePath.length] === "/";
+ }
+ 
+-function buildCookieWhere(hosts: string[], cookieNames?: Iterable<string>): string {
++function buildCookieWhere(hosts: string[], cookieNames?: Iterable<string>, column = "host_key"): string {
+ 	const hostClauses: string[] = [];
+ 	for (const host of hosts) {
+ 		const escapedHost = escapeSqlString(host);
+-		hostClauses.push(`host_key = '${escapedHost}'`);
++		hostClauses.push(`${column} = '${escapedHost}'`);
+ 		for (const candidate of domainCookieHosts(host)) {
+-			hostClauses.push(`host_key = '.${escapeSqlString(candidate)}'`);
++			hostClauses.push(`${column} = '.${escapeSqlString(candidate)}'`);
+ 		}
+ 	}
+ 	let where = `(${[...new Set(hostClauses)].join(" OR ")})`;
+diff --git a/gemini-web-config.ts b/gemini-web-config.ts
+index 8dc2ba9..3002914 100644
+--- a/gemini-web-config.ts
++++ b/gemini-web-config.ts
+@@ -8,7 +8,7 @@ interface GeminiWebConfig {
+ 	allowBrowserCookies?: boolean;
+ }
+ 
+-const BROWSER_COOKIE_PRESETS = ["helium", "ardia", "chrome", "brave", "arc", "chromium", "edge"] as const;
++const BROWSER_COOKIE_PRESETS = ["helium", "ardia", "chrome", "brave", "arc", "chromium", "edge", "firefox", "librewolf"] as const;
+ export type BrowserCookiePreset = typeof BROWSER_COOKIE_PRESETS[number];
+ 
+ export interface BrowserCookieSelection {
+diff --git a/test/auth-fetch.test.mjs b/test/auth-fetch.test.mjs
+index 04b2586..6a03885 100644
+--- a/test/auth-fetch.test.mjs
++++ b/test/auth-fetch.test.mjs
+@@ -275,7 +275,7 @@ test("authenticated fetch failure does not fall through to hosted providers", ()
+ 			console.log(JSON.stringify({ calls, result }));
+ 		`);
+ 		assert.deepEqual(output.calls, []);
+-		assert.match(output.result.error, /could not read browser cookies|No detected Chromium profile/);
++		assert.match(output.result.error, /could not read browser cookies|No detected browser profile/);
+ 	} finally {
+ 		rmSync(root, { recursive: true, force: true });
+ 	}
+diff --git a/test/firefox-cookies.test.mjs b/test/firefox-cookies.test.mjs
+new file mode 100644
+index 0000000..36d9bf0
+--- /dev/null
++++ b/test/firefox-cookies.test.mjs
+@@ -0,0 +1,41 @@
++import assert from "node:assert/strict";
++import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { DatabaseSync } from "node:sqlite";
++import { test } from "node:test";
++
++function writeProfile(base, dir, rows) {
++	mkdirSync(join(base, dir), { recursive: true });
++	const db = new DatabaseSync(join(base, dir, "cookies.sqlite"));
++	db.exec("CREATE TABLE moz_cookies (originAttributes TEXT NOT NULL DEFAULT '', name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER)");
++	const insert = db.prepare("INSERT INTO moz_cookies VALUES (?, ?, ?, ?, ?, ?)");
++	for (const row of rows) insert.run(...row);
++	db.close();
++}
++
++test("LibreWolf cookies come from the default profile, without expired or partitioned ones", async () => {
++	const home = mkdtempSync(join(tmpdir(), "pi-firefox-cookies-"));
++	const base = join(home, ".config", "librewolf");
++	const inAnHour = Date.now() + 3600_000;
++	writeProfile(base, "other.profile", [["", "session", "wrong-profile", "example.com", "/", inAnHour]]);
++	writeProfile(base, "main.default", [
++		["", "session", "abc", "example.com", "/", inAnHour],
++		["", "domain", "d", ".example.com", "/", Math.floor(inAnHour / 1000)],
++		["", "expired", "old", "example.com", "/", Date.now() - 3600_000],
++		["^partitionKey=%28https%2Cother.test%29", "partitioned", "p", "example.com", "/", inAnHour],
++	]);
++	writeFileSync(join(base, "profiles.ini"), [
++		"[Profile1]", "Name=other", "IsRelative=1", "Path=other.profile", "",
++		"[Profile0]", "Name=main", "IsRelative=1", "Path=main.default", "",
++		"[Install4F96D1932A9F858E]", "Default=main.default", "",
++	].join("\n"));
++	process.env.HOME = home;
++	process.env.PI_ALLOW_BROWSER_COOKIES = "1";
++
++	const { getBrowserCookiesForHosts } = await import("../chrome-cookies.ts");
++	const result = await getBrowserCookiesForHosts({ hosts: ["example.com"], browser: "librewolf", requestUrl: new URL("https://example.com/") });
++
++	assert.deepEqual(result?.cookies, { session: "abc", domain: "d" });
++	assert.deepEqual(result?.cookieHeader?.split("; ").sort(), ["domain=d", "session=abc"]);
++});

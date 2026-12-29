@@ -6,5 +6,9 @@
   "video": {
     "watcherModel": "ocak/muse-glimmer-1.5",
     "watcherMaxImages": 8
+  },
+  "allowBrowserCookies": true,
+  "authFetch": {
+    "mine": { "hosts": ["reddit.com", "youtube.com"] }
   }
 }
