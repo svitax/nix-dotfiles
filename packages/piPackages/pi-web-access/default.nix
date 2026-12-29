@@ -3,6 +3,7 @@
   buildNpmPackage,
   fetchFromGitHub,
   ffmpeg-headless,
+  playwright-driver,
   yt-dlp,
 }:
 buildNpmPackage (finalAttrs: {
@@ -23,6 +24,9 @@ buildNpmPackage (finalAttrs: {
       --replace-fail '"yt-dlp"' '"${lib.getExe yt-dlp}"' \
       --replace-fail '"ffmpeg"' '"${lib.getExe' ffmpeg-headless "ffmpeg"}"' \
       --replace-fail '"ffprobe"' '"${lib.getExe' ffmpeg-headless "ffprobe"}"'
+    substituteInPlace chromium.ts \
+      --replace-fail '"playwright-core"' '"${playwright-driver}/index.mjs"' \
+      --replace-fail 'chromium.launch()' 'chromium.launch({ executablePath: "${playwright-driver.browsers-chromium}/chromium-${playwright-driver.browsersJSON.chromium.revision}/chrome-linux64/chrome" })'
   '';
 
   postBuild = ''

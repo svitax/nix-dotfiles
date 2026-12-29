@@ -1,0 +1,358 @@
+diff --git a/chrome-cookies.ts b/chrome-cookies.ts
+index 16c50ad..702d057 100644
+--- a/chrome-cookies.ts
++++ b/chrome-cookies.ts
+@@ -51,9 +51,10 @@ export interface BrowserCookieDiagnosticDetails {
+ 	attempts: BrowserCookieAttemptDiagnostic[];
+ }
+ 
+-interface BrowserCookieEntry {
++export interface BrowserCookieEntry {
+ 	name: string;
+ 	value: string;
++	domain: string;
+ 	path: string;
+ }
+ 
+@@ -127,7 +128,7 @@ export async function getGoogleCookies(
+ 
+ export async function getBrowserCookiesForHosts(
+ 	options: { hosts: string[]; browser?: BrowserCookiePreset; profile?: string; requiredCookies?: string[]; cookieNames?: Iterable<string>; requiredLabel?: string; requestUrl?: URL },
+-): Promise<{ cookies: CookieMap; warnings: string[]; cookieHeader?: string } | null> {
++): Promise<{ cookies: CookieMap; warnings: string[]; cookieHeader?: string; entries?: BrowserCookieEntry[] } | null> {
+ 	lastCookieDiagnostic = null;
+ 	lastCookieDiagnosticDetails = null;
+ 	if (!isBrowserCookieAccessAllowed()) {
+@@ -281,7 +282,7 @@ export async function getBrowserCookiesForHosts(
+ 					if (!value) continue;
+ 					const path = typeof row.path === "string" && row.path.startsWith("/") ? row.path : "/";
+ 					if (options.requestUrl && !pathMatches(options.requestUrl.pathname || "/", path)) continue;
+-					entries.push({ name, value, path });
++					entries.push({ name, value, domain: typeof row.host_key === "string" ? row.host_key : hosts[0], path });
+ 					if (!cookies[name]) cookies[name] = value;
+ 				}
+ 
+@@ -303,7 +304,7 @@ export async function getBrowserCookiesForHosts(
+ 				return {
+ 					cookies,
+ 					warnings: [...warningSet],
+-					...(options.requestUrl ? { cookieHeader: buildCookieHeader(entries) } : {}),
++					...(options.requestUrl ? { cookieHeader: buildCookieHeader(entries), entries } : {}),
+ 				};
+ 			} finally {
+ 				rmSync(tempDir, { recursive: true, force: true });
+diff --git a/chromium.ts b/chromium.ts
+new file mode 100644
+index 0000000..cc24589
+--- /dev/null
++++ b/chromium.ts
+@@ -0,0 +1,82 @@
++import type { BrowserCookieEntry } from "./chrome-cookies.ts";
++import { loadFetchContentDomainPolicy, loadSsrfConfig, validateRemoteUrl, type Lookup } from "./ssrf-protection.ts";
++
++const PLAYWRIGHT_CORE = "playwright-core";
++const SETTLE_MS = 5000;
++const MAX_REDIRECTS = 10;
++
++async function isAllowed(url: string, lookup?: Lookup): Promise<boolean> {
++	const { allowRanges } = loadSsrfConfig();
++	try {
++		await validateRemoteUrl(url, { allowRanges, domainPolicy: loadFetchContentDomainPolicy(), ...(lookup ? { lookup } : {}) });
++		return true;
++	} catch {
++		return false;
++	}
++}
++
++function redirectsAsGet(status: number, method: string): boolean {
++	return status === 303 ? method !== "HEAD" : (status === 301 || status === 302) && method === "POST";
++}
++
++export async function fetchWithChromium(
++	input: string | URL | Request,
++	init?: RequestInit,
++	{ lookup, cookies }: { lookup?: Lookup; cookies?: (url: string) => Promise<BrowserCookieEntry[]> } = {},
++): Promise<Response> {
++	const url = input instanceof Request ? input.url : String(input);
++	const signal = init?.signal ?? undefined;
++	const { chromium } = await import(PLAYWRIGHT_CORE);
++	const browser = await chromium.launch();
++	const close = () => void browser.close();
++	signal?.addEventListener("abort", close, { once: true });
++	try {
++		signal?.throwIfAborted();
++		const { userAgent } = await (await browser.newBrowserCDPSession()).send("Browser.getVersion");
++		const context = await browser.newContext({ serviceWorkers: "block", userAgent: userAgent.replace("HeadlessChrome/", "Chrome/") });
++		const sessionCookies = (await cookies?.(url)) ?? [];
++		await context.addCookies(sessionCookies.map((cookie) => ({ ...cookie, secure: true })));
++		await context.routeWebSocket(/.*/, (ws: { close: () => Promise<void> }) => ws.close());
++		const page = await context.newPage();
++		let pageRedirect: string | null = null;
++		await page.route("**/*", async (route: any) => {
++			const request = route.request();
++			let target: string = request.url();
++			let asGet = false;
++			if (sessionCookies.length > 0 && request.method() !== "GET" && request.method() !== "HEAD") return route.abort("blockedbyclient");
++			for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
++				if (!(await isAllowed(target, lookup))) return route.abort("blockedbyclient");
++				const headers = Object.fromEntries(Object.entries(request.headers()).filter(([name]) => !name.startsWith("content-")));
++				const response = await (asGet
++					? page.request.fetch(target, { method: "GET", headers, maxRedirects: 0 })
++					: route.fetch({ url: target, maxRedirects: 0 })).catch(() => null);
++				if (!response) return route.abort("failed");
++				const location = response.headers().location;
++				if (response.status() < 300 || response.status() >= 400 || !location) return route.fulfill({ response });
++				target = new URL(location, target).href;
++				asGet ||= redirectsAsGet(response.status(), request.method());
++				if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
++					pageRedirect = target;
++					return route.abort("aborted");
++				}
++			}
++			return route.abort("failed");
++		});
++		const response = await page.goto(url, { waitUntil: "load", timeout: 0 }).catch((err: unknown) => {
++			if (pageRedirect) return null;
++			throw err;
++		});
++		if (pageRedirect) return new Response(null, { status: 302, headers: { location: pageRedirect } });
++		await page.waitForLoadState("networkidle", { timeout: SETTLE_MS }).catch(() => {});
++		return new Response(await page.content(), {
++			status: response && !response.ok() ? response.status() : 200,
++			headers: { "content-type": "text/html; charset=utf-8" },
++		});
++	} catch (err) {
++		signal?.throwIfAborted();
++		throw err;
++	} finally {
++		signal?.removeEventListener("abort", close);
++		await browser.close();
++	}
++}
+diff --git a/extract.ts b/extract.ts
+index add167e..2b1634b 100644
+--- a/extract.ts
++++ b/extract.ts
+@@ -25,17 +25,18 @@ import { extractWithKagi, isKagiExtractAvailable } from "./kagi.ts";
+ import { extractWithOllama, isOllamaFetchAvailable } from "./ollama.ts";
+ import { extractWithFirecrawl, isFirecrawlAvailable } from "./firecrawl.ts";
+ import { extractWithCrawl4ai, isCrawl4aiAvailable } from "./crawl4ai.ts";
++import { fetchWithChromium } from "./chromium.ts";
+ import { extractWithBrightDataUnlocker, isBrightDataUnlockerAvailable } from "./brightdata-unlocker.ts";
+ import { analyzeVideoFileLocally, analyzeYouTubeLocally } from "./video-local.ts";
+ import { isVideoFile, extractVideo, extractVideoFrame, getLocalVideoDuration, localFilePath, resolveFilePath } from "./video-extract.ts";
+ import { appendDeclaredWebLinks, discoverDeclaredWebLinks, type DeclaredWebLink } from "./declared-web-links.ts";
+ import { fetchRemoteUrl, loadConfiguredFetchContentUserAgent, loadFetchContentCurl, loadFetchContentDomainPolicy, loadFetchContentRedirectPolicy, loadFetchContentUserAgent, loadSsrfConfig, trustedEnvProxyFor, validateRemoteUrl, type DomainPolicy, type Lookup, type RedirectPolicy, type SsrfConfig } from "./ssrf-protection.ts";
+-import { createCurlFetch, formatSeconds, getWebSearchConfigPath, type ProxiedRequestInit } from "./utils.ts";
++import { createCurlFetch, formatSeconds, getActiveProxy, getWebSearchConfigPath, type ProxiedRequestInit } from "./utils.ts";
+ import { getRetrievalOnlyPolicy, isModelFetchProvider, retrievalOnlyExhaustedError } from "./retrieval-only.ts";
+ import { extractWithCustomProvider, parseCustomFetchProviders, type CustomFetchProviderConfig } from "./custom-fetch.ts";
+ import { isImageEnabled } from "./feature-config.ts";
+ import { assertAuthFetchUrl, authFetchRedirectGuard, type AuthFetchProfile } from "./auth-fetch.ts";
+-import { getBrowserCookiesForHosts, getLastBrowserCookieDiagnostic } from "./chrome-cookies.ts";
++import { getBrowserCookiesForHosts, getLastBrowserCookieDiagnostic, type BrowserCookieEntry } from "./chrome-cookies.ts";
+ import { sanitizeInlineDataUris } from "./data-uri-sanitize.ts";
+ 
+ const DEFAULT_TIMEOUT_MS = 30000;
+@@ -78,12 +79,13 @@ function loadFetchTimeoutMs(): number {
+ const NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found"];
+ const MIN_USEFUL_CONTENT = 500;
+ const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+-export const FETCH_PROVIDERS = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"] as const;
++export const FETCH_PROVIDERS = ["http", "chromium", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"] as const;
+ const REMOVED_FETCH_PROVIDERS = ["search1api", "specstream"];
+ export type FetchProvider = typeof FETCH_PROVIDERS[number];
+ // `providers` holds built-in names and names defined under customFetchProviders.
+ type FetchRouting = { providers: string[]; allowRemoteHostedProviders: boolean; custom: Map<string, CustomFetchProviderConfig> };
+-const DEFAULT_FETCH_PROVIDER_ORDER: FetchProvider[] = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "brightdata", "gemini"];
++const DEFAULT_FETCH_PROVIDER_ORDER: FetchProvider[] = ["http", "chromium", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "brightdata", "gemini"];
++const RENDERABLE_HTTP_ERRORS = ["Page appears to be JavaScript-rendered", "Could not extract readable content", "Extracted content appears incomplete"];
+ const REMOTE_HOSTED_FETCH_PROVIDERS = new Set<string>(["jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"]);
+ 
+ function isDefuddleConsoleError(args: Parameters<typeof console.error>): boolean {
+@@ -180,10 +182,10 @@ function redirectPolicyRouteRefusal(url: string, path: string): ExtractedContent
+ 	return { url, title: "", content: "", error: `Extraction path ${path} is disabled by the fetch_content same-origin redirect policy because its redirect chain cannot be observed` };
+ }
+ 
+-async function resolveAuthCookieHeader(url: string | URL, profile: AuthFetchProfile): Promise<string> {
++async function resolveAuthCookies(url: string | URL, profile: AuthFetchProfile): Promise<{ cookieHeader: string; entries: BrowserCookieEntry[] }> {
+ 	const parsed = assertAuthFetchUrl(profile, url.toString());
+ 	const result = await getBrowserCookiesForHosts({ hosts: [parsed.hostname], browser: profile.browser, profile: profile.chromeProfile, requestUrl: parsed });
+-	if (result?.cookieHeader) return result.cookieHeader;
++	if (result?.cookieHeader) return { cookieHeader: result.cookieHeader, entries: result.entries ?? [] };
+ 	if (!result) {
+ 		const diagnostic = getLastBrowserCookieDiagnostic();
+ 		throw new Error(`Authenticated fetch profile ${profile.name} could not read browser cookies${diagnostic ? `: ${diagnostic}` : ""}`);
+@@ -193,11 +195,27 @@ async function resolveAuthCookieHeader(url: string | URL, profile: AuthFetchProf
+ 
+ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+ 
++function wantsChromium(result: ExtractedContent | null): boolean {
++	const error = result?.error;
++	return !!error && (result?.status ?? 0) < 400 && RENDERABLE_HTTP_ERRORS.some(prefix => error.startsWith(prefix));
++}
++
++async function renderWithChromium(url: string, timeoutMs: number, signal: AbortSignal | undefined, options: ExtractOptions | undefined): Promise<ExtractedContent> {
++	if (getActiveProxy() || trustedEnvProxyFor(new URL(url), loadSsrfConfig().trustEnvProxy)) {
++		return { url, title: "", content: "", error: "not run because fetches go through a proxy" };
++	}
++	const profile = options?.authFetchProfile;
++	const cookies = profile ? async (target: string) => (await resolveAuthCookies(target, profile)).entries : undefined;
++	const { declaredLinks: _, ...rendered } = await extractViaHttp(url, timeoutMs, signal, options, false, (input, init) => fetchWithChromium(input, init, { lookup: options?.lookup, cookies }));
++	return rendered;
++}
++
+ async function fetchAuthenticatedRemoteUrl(
+ 	url: string,
+ 	init: RequestInit,
+ 	validationOptions: { ssrf: SsrfConfig; domainPolicy: DomainPolicy; lookup?: Lookup; proxy?: string; redirects?: RedirectPolicy },
+ 	profile: AuthFetchProfile,
++	fetchImpl: typeof fetch = fetch,
+ ): Promise<Response> {
+ 	let current = await validateRemoteUrl(url, {
+ 		allowRanges: validationOptions.ssrf.allowRanges,
+@@ -209,9 +227,9 @@ async function fetchAuthenticatedRemoteUrl(
+ 	const originalOrigin = current.origin;
+ 	let requestInit = init;
+ 	for (let redirects = 0; redirects <= 5; redirects++) {
+-		const cookieHeader = await resolveAuthCookieHeader(current, profile);
++		const { cookieHeader } = await resolveAuthCookies(current, profile);
+ 		const headers = { ...(requestInit.headers as Record<string, string>), cookie: cookieHeader };
+-		const response = await fetch(current, { ...requestInit, headers, redirect: "manual" });
++		const response = await fetchImpl(current, { ...requestInit, headers, redirect: "manual" });
+ 		if (!REDIRECT_STATUSES.has(response.status)) return response;
+ 		const location = response.headers.get("location");
+ 		if (!location) return response;
+@@ -661,7 +679,10 @@ export async function extractContent(
+ 
+ 	if (options?.authFetchProfile || options?.mode === "raw") {
+ 		try {
+-			return await extractViaHttp(url, resolveFetchTimeoutMs(options), signal, options);
++			const result = await extractViaHttp(url, resolveFetchTimeoutMs(options), signal, options);
++			if (!options.authFetchProfile || options.mode === "raw" || !wantsChromium(result)) return result;
++			const rendered = await renderWithChromium(url, resolveFetchTimeoutMs(options), signal, options);
++			return rendered.error ? { ...result, error: `${result.error}\nChromium fallback failed: ${rendered.error}` } : rendered;
+ 		} catch (err) {
+ 			return { url, title: "", content: "", error: errorMessage(err) };
+ 		}
+@@ -949,6 +970,7 @@ export async function extractContent(
+ 		return null;
+ 	};
+ 
++	let chromiumError: string | null = null;
+ 	let firecrawlError: string | null = null;
+ 	let crawl4aiError: string | null = null;
+ 	let tinyfishError: string | null = null;
+@@ -977,6 +999,14 @@ export async function extractContent(
+ 			continue;
+ 		}
+ 
++		if (provider === "chromium") {
++			if (!wantsChromium(httpResult as ExtractedContent | null)) continue;
++			const rendered = await renderWithChromium(url, fetchTimeoutMs, signal, options);
++			if (!rendered.error || isNonRecoverableHttpError(rendered.error)) return rendered;
++			chromiumError = rendered.error;
++			continue;
++		}
++
+ 		const customConfig = fetchRouting.custom.get(provider);
+ 		if (customConfig) {
+ 			// Only http(s) targets passed the SSRF and domain checks above; never hand anything else to a reader.
+@@ -1230,6 +1260,7 @@ export async function extractContent(
+ 	const jinaHint = jinaReaderGuidance(fetchRouting, providerOrder, Boolean(remoteUrl) && !fetchRouting.allowRemoteHostedProviders);
+ 	const guidance = [
+ 		finalHttpResult?.error ?? "No fetch_content provider returned content",
++		...(chromiumError ? [`Chromium fallback failed: ${chromiumError}`] : []),
+ 		...(firecrawlError ? [`Firecrawl fallback failed: ${firecrawlError}`] : []),
+ 		...(crawl4aiError ? [`Crawl4AI fallback failed: ${crawl4aiError}`] : []),
+ 		...(tinyfishError ? [`TinyFish fallback failed: ${tinyfishError}`] : []),
+@@ -1416,6 +1447,7 @@ async function extractViaHttp(
+ 	signal?: AbortSignal,
+ 	options?: ExtractOptions,
+ 	preferMarkdown = options?.mode !== "raw",
++	fetchImpl?: typeof fetch,
+ ): Promise<HttpExtractedContent> {
+ 	const activityId = activityMonitor.logStart({ type: "fetch", url });
+ 
+@@ -1452,7 +1484,7 @@ async function extractViaHttp(
+ 			},
+ 		};
+ 		const response = authProfile
+-			? await fetchAuthenticatedRemoteUrl(url, requestInit, { ssrf, domainPolicy, redirects, proxy: options?.proxy, ...(options?.lookup ? { lookup: options.lookup } : {}) }, authProfile)
++			? await fetchAuthenticatedRemoteUrl(url, requestInit, { ssrf, domainPolicy, redirects, proxy: options?.proxy, ...(options?.lookup ? { lookup: options.lookup } : {}) }, authProfile, fetchImpl)
+ 			: await fetchRemoteUrl(
+ 				url,
+ 				requestInit,
+@@ -1463,7 +1495,7 @@ async function extractViaHttp(
+ 					redirects,
+ 					proxy: options?.proxy,
+ 					...(options?.lookup ? { lookup: options.lookup } : {}),
+-					...(curl ? {
++					...(fetchImpl ? { fetch: fetchImpl } : curl ? {
+ 						fetch: createCurlFetch(curl, {
+ 							// The type, and so the exact limit, is known only after the response; the size checks below still apply.
+ 							// curl rejects a fractional --max-filesize, and pdf.maxSizeMB may be fractional.
+diff --git a/retrieval-only.ts b/retrieval-only.ts
+index 0f154bd..3764a7e 100644
+--- a/retrieval-only.ts
++++ b/retrieval-only.ts
+@@ -32,7 +32,7 @@ export const SEARCH_PROVIDER_KINDS = {
+ 
+ export const FETCH_PROVIDER_KINDS = {
+ 	gemini: "model",
+-	http: "retrieval", firecrawl: "retrieval", crawl4ai: "retrieval", jina: "retrieval", tinyfish: "retrieval",
++	http: "retrieval", chromium: "retrieval", firecrawl: "retrieval", crawl4ai: "retrieval", jina: "retrieval", tinyfish: "retrieval",
+ 	querit: "retrieval", kagi: "retrieval", ollama: "retrieval", parallel: "retrieval", "parallel-mcp": "retrieval",
+ 	brightdata: "retrieval", deepseek: "retrieval", exa: "retrieval", tabstack: "retrieval",
+ } as const satisfies Record<FetchProvider, RouteKind>;
+diff --git a/test/chromium-render.test.mjs b/test/chromium-render.test.mjs
+new file mode 100644
+index 0000000..eaf4204
+--- /dev/null
++++ b/test/chromium-render.test.mjs
+@@ -0,0 +1,45 @@
++import assert from "node:assert/strict";
++import { mkdtempSync, writeFileSync } from "node:fs";
++import http from "node:http";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { test } from "node:test";
++
++const configDir = mkdtempSync(join(tmpdir(), "pi-chromium-render-"));
++writeFileSync(join(configDir, "web-search.json"), JSON.stringify({ ssrf: { allowRanges: ["127.0.0.2/32"] } }));
++process.env.PI_CODING_AGENT_DIR = configDir;
++
++function listen(host, handler) {
++	return new Promise((resolve) => { const server = http.createServer(handler).listen(0, host, () => resolve(server)); });
++}
++
++test("Chromium renders JavaScript pages and cannot be redirected to an internal address", async (t) => {
++	let internalHits = 0;
++	const internal = await listen("127.0.0.3", (_req, res) => { internalHits++; res.end("internal"); });
++	const shell = '<html><body><div id="root"></div><script src="/app.js"></script></body></html>';
++	const site = await listen("127.0.0.2", (req, res) => {
++		const fromBrowser = (req.headers["user-agent"] ?? "").includes("Chrome/");
++		if (req.url === "/app.js") {
++			res.writeHead(200, { "content-type": "text/javascript" });
++			return res.end(`document.getElementById("root").innerHTML = "<article><h1>Rendered</h1><p>" + "Text written by JavaScript. ".repeat(40) + "</p></article>";`);
++		}
++		if (req.url === "/redirect" && fromBrowser) {
++			res.writeHead(302, { location: `http://127.0.0.3:${internal.address().port}/` });
++			return res.end();
++		}
++		res.writeHead(200, { "content-type": "text/html" });
++		res.end(shell);
++	});
++	t.after(() => { site.close(); internal.close(); });
++	const origin = `http://127.0.0.2:${site.address().port}`;
++	const { extractContent } = await import("../extract.ts");
++
++	const rendered = await extractContent(`${origin}/app`);
++	if (/playwright-core|Executable doesn't exist/.test(rendered.error ?? "")) return t.skip("Playwright with Chromium is not installed");
++	assert.equal(rendered.error, null);
++	assert.match(rendered.content, /Text written by JavaScript/);
++
++	const redirected = await extractContent(`${origin}/redirect`);
++	assert.match(redirected.error ?? "", /^Blocked internal address/);
++	assert.equal(internalHits, 0);
++});
