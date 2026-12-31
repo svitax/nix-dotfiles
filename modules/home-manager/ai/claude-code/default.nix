@@ -19,6 +19,7 @@ in
       enableMcpIntegration = true;
       settings = {
         theme = "auto";
+        autoMemoryEnabled = false;
         attribution = {
           commit = "";
           pr = "";
