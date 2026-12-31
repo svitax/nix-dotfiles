@@ -1,6 +1,7 @@
 {
   "provider": {
     "strictMcpConfig": true,
+    "autoMemoryEnabled": false,
     "userSettings": false,
     "pathToClaudeCodeExecutable": "claude"
   }
