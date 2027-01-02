@@ -35,6 +35,8 @@ in
       thunar-dropbox-plugin
     ];
 
+    services.gnome.at-spi2-core.enable = true;
+
     services.blueman.enable = true;
 
     # Configure keymap in X11
