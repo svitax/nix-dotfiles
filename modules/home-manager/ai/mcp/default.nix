@@ -36,6 +36,13 @@ in
       servers = {
         github.command = lib.getExe github-mcp;
         nixos.command = lib.getExe pkgs.mcp-nixos;
+        agent-desktop = {
+          command = lib.getExe pkgs.agent-desktop;
+          args = [
+            "mcp"
+            "--headed"
+          ];
+        };
       };
     };
   };

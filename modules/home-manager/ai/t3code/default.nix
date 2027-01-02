@@ -10,6 +10,7 @@ let
   cfg = config.modules.ai.t3code;
   jsonFormat = pkgs.formats.json { };
   userDataDir = "${config.home.homeDirectory}/.t3/userdata";
+  hasDesktop = lib.any (de: de.enable) (lib.attrValues config.modules.desktop.desktop-environments);
 in
 {
   options.modules.ai.t3code = {
@@ -32,6 +33,14 @@ in
         });
         enableClaude = config.modules.ai.claude-code.enable;
       };
+    };
+
+    systemd.user.services.t3code = lib.mkIf hasDesktop {
+      Unit = {
+        After = [ "graphical-session.target" ];
+        PartOf = [ "graphical-session.target" ];
+      };
+      Install.WantedBy = lib.mkForce [ "graphical-session.target" ];
     };
 
     home.activation.t3codeDesktopSettings = lib.hm.dag.entryAfter [ "linkGeneration" ] (
